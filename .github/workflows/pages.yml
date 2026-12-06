@@ -26,7 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes no floating major tag after v7; pinned to the release commit as its README does
+      # (https://github.com/astral-sh/setup-uv#usage)
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: Check generated README blocks and site data, then assemble the site
         run: uv run --locked python reports/scripts/build_readme_assets.py --check --no-figures --site _site
       - uses: actions/configure-pages@v6
