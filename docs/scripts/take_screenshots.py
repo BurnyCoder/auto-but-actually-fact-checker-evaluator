@@ -4,6 +4,8 @@ Local: starts the real app in this process (`ui.launch(block=False)`), drives it
 user would (pick an example text, pick a preset, Load preset, Run fact-check) in a fullscreen 1920x1080 window and
 waits for the run to finish. It then saves PNGs to docs/images/: app.png is the whole page with the Overview tab open
 and its empty border trimmed; the example_*.png files show only the text-and-results column with another tab open.
+demo.gif strings together the visible window at each of those user steps (scaled to 1200 px wide), so the README shows
+the same run as an animation.
 Global context: the run goes through pipeline.run_fact_check and RunContext.call like any UI run, so its prompt and
 output are logged in full. --offline substitutes marked synthetic responses in an isolated .cache directory;
 without it the run can incur variable API charges subject to soft budget checks.
@@ -13,10 +15,13 @@ Sources: Playwright screenshots https://playwright.dev/python/docs/screenshots ;
 https://playwright.dev/python/docs/locators ; installed Edge/Chrome via `channel`
 https://playwright.dev/python/docs/browsers#google-chrome--microsoft-edge ; Gradio launch(prevent_thread_lock)
 https://www.gradio.app/docs/gradio/blocks#blocks-launch ; elem_id
-https://www.gradio.app/guides/custom-CSS-and-JS ("The elem_id and elem_classes Arguments")
+https://www.gradio.app/guides/custom-CSS-and-JS ("The elem_id and elem_classes Arguments") ; Pillow GIF writing
+(save_all, append_images, per-frame duration, loop=0)
+https://pillow.readthedocs.io/en/stable/handbook/image-file-formats.html#saving
 """
 
 import argparse
+import io
 import logging
 import re
 
@@ -66,6 +71,21 @@ def save(page, path, tab: str, whole_page: bool = False, max_height: int | None 
     log.info("Saved %s", path)
 
 
+def frame(page, frames: list, seconds: float, width: int = 1200) -> None:
+    """Append the visible window, scaled to `width` px, to `frames`; demo.gif shows it for `seconds`."""
+    im = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    frames.append((im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS),
+                   round(seconds * 1000)))
+
+
+def save_gif(frames: list, path) -> None:
+    """Write an endlessly looping GIF; Pillow builds one adaptive palette per frame from the RGB images."""
+    images = [im for im, _ in frames]
+    images[0].save(path, save_all=True, append_images=images[1:], duration=[ms for _, ms in frames], loop=0,
+                   optimize=True)
+    log.info("Saved %s (%d frames)", path, len(images))
+
+
 def verify_offline_controls(page) -> None:
     """Exercise continuation, cooperative Stop and HTML escaping through real browser clicks with the offline
     backend."""
@@ -108,21 +128,36 @@ def main() -> None:
             browser = pw.chromium.launch(channel=args.channel)
             page = browser.new_page(viewport={"width": 1920, "height": 1080}, color_scheme="light")  # fullscreen 1080p
             page.goto(f"http://127.0.0.1:{args.port}/")
+            frames: list = []  # (image, milliseconds) for demo.gif, one per user step
+            page.get_by_label("Text to fact-check").wait_for()
+            frame(page, frames, 1.5)
             pick(page, "Load an example text", args.example)
             # example.input filled the box; the first event after a cold start can take longer than the 5 s default
             expect(page.get_by_label("Text to fact-check")).not_to_have_value("", timeout=30_000)
+            frame(page, frames, 2)
             pick(page, "Preset (fills every setting below)", args.preset)
             page.get_by_role("button", name="Load preset").click()
             page.wait_for_timeout(2000)  # Gradio keeps a stream open (no "networkidle"); the preset event takes <1 s
+            frame(page, frames, 2)
             page.get_by_role("button", name="Run fact-check").click()
+            page.wait_for_timeout(300)
+            frame(page, frames, 1)  # running state (an offline run may already be done)
             status = page.get_by_text(FINISHED).first
             status.wait_for(timeout=args.timeout * 1000)
             log.info("Run finished: %s", status.inner_text())
             if not status.inner_text().startswith("done"):
                 raise RuntimeError(f"Run did not finish cleanly: {status.inner_text()}")
             save(page, out / "app.png", tab="Overview", whole_page=True)  # README's first image: output + settings
+            frame(page, frames, 3.5)
+            for tab in ("Claims", "Labels"):
+                page.get_by_role("tab", name=tab, exact=True).click()
+                page.wait_for_timeout(1000)
+                frame(page, frames, 2.5)
             save(page, out / "example_corrected.png", tab="Corrected text")
+            frame(page, frames, 3)
             save(page, out / "example_report.png", tab="Report", max_height=1600)
+            frame(page, frames, 3)
+            save_gif(frames, out / "demo.gif")
             if args.offline:
                 verify_offline_controls(page)  # Synthetic backend only: these extra checks never incur charges.
             browser.close()
