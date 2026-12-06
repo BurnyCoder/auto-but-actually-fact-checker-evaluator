@@ -4,14 +4,41 @@
     {
       "name": "afc-ui",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "afc", "ui", "--port", "7860", "--no-browser"],
+      "runtimeArgs": [
+        "run",
+        "afc",
+        "ui",
+        "--port",
+        "7860",
+        "--no-browser"
+      ],
       "port": 7860
     },
     {
       "name": "afc-ui-offline",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "python", "docs/scripts/offline_ui.py"],
+      "runtimeArgs": [
+        "run",
+        "python",
+        "docs/scripts/offline_ui.py"
+      ],
       "port": 7862
+    },
+    {
+      "name": "results-site",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "-m",
+        "http.server",
+        "8765",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "_site"
+      ],
+      "port": 8765
     }
   ]
 }

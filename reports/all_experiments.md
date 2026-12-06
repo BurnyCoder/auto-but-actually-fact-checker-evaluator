@@ -1,4 +1,4 @@
-# All experiments — summary, glossary and results table
+# All experiments — summary and results table
 
 The detailed reports are in [`experiments/`](experiments), the paper in [`paper/`](paper), and the raw per-item data
 in [`results/`](results). Every number here comes from `results/scifact_analysis.json`, the
@@ -52,33 +52,10 @@ in [`results/`](results). Every number here comes from `results/scifact_analysis
   - Dated post-hoc reassessment of 22 judge flags: 10 supported details, 3 source conflicts, 5 qualified
     inferences and 4 unresolved statements. The item-level AI-agent assessment is linked from the Exp08 report.
 
-## Glossary (plain language)
+## Glossary
 
-| term | meaning |
-|---|---|
-| claim | one checkable statement, e.g. "GPT-3 has 175 billion parameters" |
-| SciFact | a dataset of about 1.4k scientific claims with SUPPORT, CONTRADICT and insufficient-evidence outcomes; this project selects the first two with one or more annotated evidence abstracts ([paper](https://aclanthology.org/2020.emnlp-main.609/)) |
-| balanced accuracy | the average of "share of true claims called true" and "share of false claims called false"; 0.5 = coin flip, 1.0 = perfect, whatever the class balance |
-| recall (per class) | of all claims of one class, the share the system labelled correctly |
-| AUROC | probability that a random true claim gets a higher accuracy score than a random false claim, ties counting half (uses the full 0–100 score, not just the 50% cut-off) |
-| Brier score | mean squared error of a probability prediction; here the historical computation uses accuracy_pct/100 as a probability proxy, without establishing calibration (0 = perfect, 0.25 = always saying 50%) |
-| Wilson CI | a 95% confidence interval for a proportion that behaves well near 0 and 1 |
-| paired bootstrap CI | resample the same items for both systems (10,000 times for Δ balanced accuracy, 2,000 for Δ AUROC); the middle 95% of the resampled differences is the interval. Fig. 1's per-system CIs use 5,000 unpaired resamples |
-| McNemar test | a test that looks only at items where the two systems disagree. In "X − Y: b / c", b = only Y (the subtracted system) is right and c = only X is right; exact version = binomial test on b vs c |
-| pre-registered | study hypothesis, metric, test and decision rule committed before collecting that experiment's model outputs |
-| post hoc | decided after seeing data; exploratory, weaker evidence |
-| test–retest | running the same system twice to observe differences; one pair does not characterize variation across repeated full runs |
-| leakage | the system finding the benchmark's answers (e.g. the dataset itself) online; mitigated by blocking dataset hosts and flagging any source URL that hits them |
-| contamination | the benchmark being in the model's training data |
-| confidence_pct | the model's self-reported confidence (0–100%); no calibration or general uncertainty identity is established |
-| agent | an LLM that runs in a loop with tools (web search, shell) until it finishes, here Codex CLI or Claude Code |
-| subagent | an agent started by another agent for a sub-task (e.g. one claim) |
-| injected edit | a deliberate change intended to introduce an error; the annotation still needs factual and logical validation |
-| reference judge | an LLM that scores a corrected text against the original, uncorrupted passage (Exp08) |
-| fix score | per injected error: 1 = corrected, 0.5 = removed or hedged without restoring the true fact, 0 = still wrong |
-| clean control | a passage with no injected edits; a change is not by itself factual harm, and the source may contain errors |
-| Wilcoxon signed-rank test | a paired test on the signs and ranks of per-item differences; it does not assume normality |
-| hedging drift | repeated rewriting that replaces specific facts with vaguer, qualified statements |
+The glossary moved to [`docs/glossary.md`](../docs/glossary.md), where every term has a plain-language and a
+technical definition; the README and the results page use the same table.
 
 ## Systems ("configurations") and results
 
