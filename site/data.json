@@ -10515,7 +10515,7 @@
   {
    "term": "paired bootstrap CI",
    "plain": "resample the same items for both systems many times and look at the spread of the differences",
-   "technical": "percentile interval of metric(B) − metric(A) over resamples of items with replacement, the same indices for both systems (10,000 resamples for Δ balanced accuracy, 2,000 for Δ AUROC; [Berg-Kirkpatrick et al. 2012](https://aclanthology.org/D12-1091/))"
+   "technical": "percentile interval of metric(B) − metric(A) over resamples of items with replacement, the same indices for both systems (10,000 resamples for Δ balanced accuracy, 2,000 for Δ AUROC; [Berg-Kirkpatrick et al. 2012](https://aclanthology.org/D12-1091/)); Fig. 1's per-system intervals instead use 5,000 unpaired resamples of one system's items"
   },
   {
    "term": "McNemar test",

@@ -16,11 +16,19 @@ uv run afc correct-eval --items-from ITEMS.json --system LOOP.json --judges J1.j
 uv run afc ai-errors build --out SCRATCH_DIR   # Exp08: free fetch + paid injection; --out is required, never the frozen benchmarks/ai_errors_v1
 uv run afc ai-errors run --system ARM.json --judges J1.json J2.json --out DIR --max-cost USD    # Exp08 forced-pass loop
 uv run afc spend                # recorded billed cost estimates vs SPEND_LIMIT_USD
-uv run --group docs python docs/scripts/take_screenshots.py --offline --channel msedge   # synthetic UI fixtures, no paid call
+uv run --group docs python docs/scripts/take_screenshots.py --offline --channel msedge   # screenshots + demo.gif, synthetic fixtures, no paid call
+uv run --locked --group paper python reports/scripts/rebuild_all.py   # analyses → README blocks, site data, visuals → paper
+uv run --locked --group paper python reports/scripts/build_readme_assets.py [--check] [--no-figures] [--site _site]
 ```
 
-After a UI layout change, rerun the screenshot script in offline mode. It drives the real UI with synthetic
-responses; screenshot scores are not experimental evidence. The left column's `elem_id="afc-io"` and the widget
+After a UI layout change, rerun the screenshot script in offline mode; it also re-records `docs/images/demo.gif`. It
+drives the real UI with synthetic responses; screenshot scores are not experimental evidence.
+
+README result tables, highlights, examples and the run matrix sit between `<!-- BEGIN generated:NAME -->` and
+`<!-- END generated:NAME -->` markers: edit `reports/scripts/build_readme_assets.py`, never the text between them.
+The same script writes `site/data.json` (read by `site/index.html`, the Pages page, and by the Typst visuals in
+`docs/visuals/`); `tests/test_docs.py` and `.github/workflows/pages.yml` fail when either is stale. Glossary terms
+live in `docs/glossary.md` (a three-column table without `|` inside cells). The left column's `elem_id="afc-io"` and the widget
 labels it clicks are part of its contract.
 
 ## Architecture rules
