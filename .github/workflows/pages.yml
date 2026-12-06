@@ -1,0 +1,44 @@
+# Deploy the interactive results page (site/index.html + site/data.json + README images and paper figures) to
+# GitHub Pages. The build step fails when README.md or site/data.json no longer matches the committed results files,
+# so the published page cannot show numbers that the repository does not.
+# Based on GitHub's static Pages starter workflow
+# https://github.com/actions/starter-workflows/blob/main/pages/static.yml ; uv in CI
+# https://docs.astral.sh/uv/guides/integration/github/ ; Pages with Actions
+# https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:  # one deployment at a time; an in-progress deployment is allowed to finish
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Check generated README blocks and site data, then assemble the site
+        run: uv run --locked python reports/scripts/build_readme_assets.py --check --no-figures --site _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

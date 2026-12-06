@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<!--
+  Interactive results page of Auto Fact-Checker (GitHub Pages).
+  Local: draws the SciFact verdict results, paired comparisons, the Exp07 correction loop and the Exp08 pass-by-pass
+  curves with Plotly, plus browsers for every SciFact claim, Exp07 claim and Exp08 passage (word diffs) and the
+  glossary. Global context: every number and text comes from data.json, which
+  reports/scripts/build_readme_assets.py writes from reports/results/*.json and the committed per-item records (the
+  same source as the README tables and the Typst visuals); .github/workflows/pages.yml assembles and deploys it.
+  Numbers shown as text are preformatted there with the reports' half-up rounding; chart hovers format raw values.
+  Model-derived strings are inserted with textContent; the word diffs are HTML escaped by render_html.word_diff_html.
+  Sources: Plotly.js https://plotly.com/javascript/ (error bars https://plotly.com/javascript/error-bars/ , shapes
+  https://plotly.com/javascript/shapes/ , hovertemplate https://plotly.com/javascript/hover-text-and-formatting/);
+  Subresource Integrity https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity ;
+  prefers-color-scheme https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme ;
+  palette and chart rules: validated categorical slots (blue, orange, aqua, yellow) with table views for the
+  low-contrast light-mode slots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto Fact-Checker: interactive results</title>
+<meta name="description" content="Pre-registered tests of a long rigorous prompt, web search and iterative self-correction in LLM fact-checking: SciFact verdicts, a correction loop judged against gold evidence, and an injected-error benchmark.">
+<script src="https://cdn.plot.ly/plotly-4.3.1.min.js" integrity="sha384-2dY9TdhIWbG8s33TJPPNN2Yo8Bn2ix8Ju4MmH3wjMYGsISIpKhitUz5QB1NO15i4" crossorigin="anonymous"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --ring: rgba(11, 11, 11, 0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --muted-mark: #8a8a8a;
+    --good: #006c10; --bad: #c4362c; --del-bg: #fde2e1; --ins-bg: #d9f2df; --link: #1b64be;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --ring: rgba(255, 255, 255, 0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --muted-mark: #9c9c9c;
+      --good: #53c556; --bad: #eb6263; --del-bg: #4a1f1f; --ins-bg: #1d3b25; --link: #6aabf1;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255, 255, 255, 0.10);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --muted-mark: #9c9c9c;
+    --good: #53c556; --bad: #eb6263; --del-bg: #4a1f1f; --ins-bg: #1d3b25; --link: #6aabf1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--link); }
+  header { background: var(--surface); border-bottom: 1px solid var(--ring); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { padding-top: 28px; padding-bottom: 20px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 23px; margin: 0 0 4px; }
+  h3 { font-size: 17px; margin: 18px 0 6px; }
+  .sub { color: var(--ink-2); margin: 0 0 14px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 15px; }
+  nav button { margin-left: auto; }
+  button, select, input[type=search], input[type=range] { font: inherit; color: var(--ink); }
+  button, select, input[type=search] { background: var(--surface); border: 1px solid var(--axis); border-radius: 6px;
+                                       padding: 5px 10px; }
+  button { cursor: pointer; }
+  section { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 22px 24px;
+            margin: 22px 0; }
+  .lede { color: var(--ink-2); margin: 0 0 14px; max-width: 900px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .card { border: 1px solid var(--ring); border-radius: 10px; padding: 14px 16px; }
+  .card .t { font-weight: 650; }
+  .card .t .mark { display: inline-block; width: 1.3em; }
+  .card.ok .t .mark { color: var(--good); }
+  .card.no .t .mark { color: var(--bad); }
+  .card p { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } nav button { margin-left: 0; } }
+  figure { margin: 0; }
+  .stack { display: grid; gap: 22px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--ring); border-radius: 8px; background: #fff; }
+  figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 6px 0 10px;
+              font-size: 15px; }
+  .controls label { display: inline-flex; gap: 8px; align-items: center; }
+  .chart { width: 100%; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--ink-2); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  .ok-t { color: var(--good); } .no-t { color: var(--bad); }
+  .box { border: 1px solid var(--ring); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
+  .box .k { font-size: 13px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  .diff del { background: var(--del-bg); text-decoration: line-through; }
+  .diff ins { background: var(--ins-bg); text-decoration: none; }
+  .diff { white-space: pre-wrap; }
+  .note { font-size: 14px; color: var(--ink-2); }
+  code { font-size: 0.92em; background: var(--page); padding: 1px 4px; border-radius: 4px; }
+  footer { color: var(--ink-2); font-size: 14px; padding: 10px 0 40px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Does a long “rigorous” prompt make an LLM a better fact-checker?</h1>
+    <p class="sub">Auto Fact-Checker: pre-registered tests of prompt length, web search and iterative self-correction,
+      mostly with gpt-6-luna. Every number on this page is read from the committed result files.</p>
+    <nav>
+      <a href="https://github.com/BurnyCoder/auto-but-actually-fact-checker-evaluator">Code and README</a>
+      <a href="paper.pdf">Paper (PDF)</a>
+      <a href="images/poster.pdf">Poster (PDF)</a>
+      <a href="#verdicts">Verdicts</a><a href="#exp07">Correction loop</a><a href="#exp08">More passes</a>
+      <a href="#glossary">Glossary</a>
+      <button id="theme" type="button" aria-label="Switch colour theme">Theme: auto</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+
+<section id="highlights" aria-labelledby="h-highlights">
+  <h2 id="h-highlights">What worked and what did not</h2>
+  <p class="lede">✓ = a pre-registered or reported effect in the expected direction; ✗ = no detected gain or a harm.
+    “No detected difference” means the interval contains zero; it is not evidence that two systems are equal.</p>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section id="how" aria-labelledby="h-how">
+  <h2 id="h-how">How it works</h2>
+  <p class="lede">A pipeline splits a text into claims, checks each claim (one API call or a Codex / Claude Code agent,
+    with or without web search), optionally adds scientist perspectives, and merges the results into a report and a
+    corrected text. The long prompt is made of toggleable sections (<span id="prompt-counts"></span>). Loops can
+    re-check the corrected text until every claim's self-rated accuracy reaches a threshold.</p>
+  <div class="stack">
+    <figure><img src="images/demo.gif" alt="Animated walkthrough of the Gradio UI: load an example text, load a preset, run, then the Overview, Claims, Labels, Corrected text and Report tabs" loading="lazy">
+      <figcaption>The UI on an example text, driven by a script with synthetic offline responses (no model call); the
+        scores in it are fixtures, not results.</figcaption></figure>
+    <figure><img src="images/architecture.png" alt="Architecture: input and configuration feed extract, check, perspective and synthesize steps; every model call goes through RunContext.call to one of four backends" loading="lazy">
+      <figcaption>Architecture. Every model call goes through one logged, budget-checked path.</figcaption></figure>
+  </div>
+  <h3>Evaluation design</h3>
+  <figure><img src="images/evaluation_design.png" alt="Evaluation design of the three experiment families: inputs, systems compared, outputs and ground truth" loading="lazy">
+    <figcaption>Three experiment families. Systems are compared on the same items (paired tests).</figcaption></figure>
+</section>
+
+<section id="verdicts" aria-labelledby="h-verdicts">
+  <h2 id="h-verdicts">Verdicts on SciFact (Exp01–05)</h2>
+  <p class="lede">Each system rates 200 balanced SciFact claims (100 SUPPORT, 100 CONTRADICT) on a 0–100 accuracy scale;
+    ≥ 50 counts as SUPPORT. A is the baseline, B the main method, C and D remove one ingredient each (ablations), E and F
+    swap the backend on 40 claims, and A′, R and S are controls. Whiskers: 95% Wilson interval, shown only where it is
+    valid as a balanced-accuracy interval (the exactly balanced 200-claim sample).</p>
+  <div class="controls">
+    <label>Metric <select id="metric">
+      <option value="balanced_accuracy">balanced accuracy</option>
+      <option value="auroc">AUROC</option>
+      <option value="brier">Brier score</option>
+      <option value="support_recall">SUPPORT recall</option>
+      <option value="contradict_recall">CONTRADICT recall</option>
+    </select></label>
+  </div>
+  <div id="chart-systems" class="chart" role="img" aria-label="Dot plot of the selected metric for each SciFact system"></div>
+  <details><summary>Table view</summary><div id="table-systems"></div></details>
+
+  <h3 id="comparisons">Paired comparisons: what each ingredient changes</h3>
+  <p class="lede">Difference between two systems on the same claims, with a 95% paired bootstrap interval (10,000
+    resamples for balanced accuracy, 2,000 for AUROC). Filled dots are pre-registered comparisons, open dots post hoc.</p>
+  <div class="controls">
+    <label>Difference in <select id="delta">
+      <option value="ba">balanced accuracy</option>
+      <option value="auroc">AUROC</option>
+    </select></label>
+  </div>
+  <div id="chart-comparisons" class="chart" role="img" aria-label="Forest plot of paired differences between systems"></div>
+  <details><summary>Table view</summary><div id="table-comparisons"></div></details>
+
+  <h3>Browse the 200 claims</h3>
+  <div class="controls">
+    <label>Show <select id="claim-filter">
+      <option value="all">all claims</option>
+      <option value="search">only B and C (search) correct</option>
+      <option value="allright">A, B, C and D correct</option>
+      <option value="allwrong">A, B, C and D wrong</option>
+    </select></label>
+    <label>Claim <select id="claim" style="max-width: 640px"></select></label>
+  </div>
+  <div id="claim-view"></div>
+</section>
+
+<section id="exp07" aria-labelledby="h-exp07">
+  <h2 id="h-exp07">Correction loop (Exp07): is the text the loop calls accurate actually correct?</h2>
+  <p class="lede" id="exp07-lede"></p>
+  <div id="chart-exp07" class="chart" role="img" aria-label="Line chart: share judged correct and the loop's own accuracy rating by pass"></div>
+  <details><summary>Table view</summary><div id="table-exp07"></div></details>
+  <h3>Browse the claims</h3>
+  <div class="controls">
+    <label>Show <select id="loop-filter">
+      <option value="all">all claims</option>
+      <option value="repaired">repaired (wrong → correct)</option>
+      <option value="harmed">harmed (correct → wrong)</option>
+      <option value="still-wrong">still wrong</option>
+      <option value="still-right">correct before and after</option>
+    </select></label>
+    <label>Claim <select id="loop" style="max-width: 640px"></select></label>
+  </div>
+  <div id="loop-view"></div>
+</section>
+
+<section id="exp08" aria-labelledby="h-exp08">
+  <h2 id="h-exp08">More passes (Exp08): do repeated correction passes help?</h2>
+  <p class="lede" id="exp08-lede"></p>
+  <div class="two">
+    <div id="chart-exp08-score" class="chart" role="img" aria-label="Judge score by pass for the naive and rigorous prompts"></div>
+    <div id="chart-exp08-fix" class="chart" role="img" aria-label="Weighted edit-fix score by pass"></div>
+  </div>
+  <div class="two">
+    <div id="chart-exp08-words" class="chart" role="img" aria-label="Mean words per passage by pass"></div>
+    <div id="chart-exp08-hedges" class="chart" role="img" aria-label="Hedge words by pass"></div>
+  </div>
+  <details><summary>Table view</summary><div id="table-exp08"></div></details>
+  <h3>Browse the passages</h3>
+  <div class="controls">
+    <label>Passage <select id="passage" style="max-width: 520px"></select></label>
+    <label>Prompt <select id="arm"><option value="naive">naive</option><option value="rigorous">rigorous</option></select></label>
+    <label>Pass <input id="pass" type="range" min="0" max="4" value="1"> <span id="pass-label"></span></label>
+  </div>
+  <div id="passage-view"></div>
+</section>
+
+<section id="glossary" aria-labelledby="h-glossary">
+  <h2 id="h-glossary">Glossary</h2>
+  <div class="controls"><label>Filter <input id="gloss-filter" type="search" placeholder="e.g. AUROC"></label></div>
+  <div id="gloss-table"></div>
+</section>
+
+</main>
+<footer class="wrap"><span id="note"></span> Source code, data, pre-registrations and reports:
+  <a href="https://github.com/BurnyCoder/auto-but-actually-fact-checker-evaluator">GitHub</a>.</footer>
+
+<script>
+"use strict";
+const REPO = "https://github.com/BurnyCoder/auto-but-actually-fact-checker-evaluator/blob/main/";
+const $ = (s) => document.querySelector(s);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CONFIG = { displayModeBar: false, responsive: true };
+let D;
+
+// Element helper: el("td", {class: "num"}, "text" | node, ...). Text children become text nodes (never parsed as HTML).
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k ?? "")));
+  return e;
+}
+function tableOf(header, rows) {
+  const t = el("table", {}, el("thead", {}, el("tr", {}, ...header.map((h) => el("th", {}, h)))));
+  const b = el("tbody");
+  rows.forEach((r) => b.append(el("tr", {}, ...r.map((c) => (c instanceof Node && c.tagName === "TD") ? c : el("td", {}, c)))));
+  t.append(b);
+  return t;
+}
+const num = (s) => el("td", { class: "num" }, s);
+const mark = (ok) => el("span", { class: ok ? "ok-t" : "no-t" }, ok ? "✓ correct" : "✗ wrong");
+function rgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+// Shared Plotly chrome: hairline grid, secondary-ink axis text, horizontal legend below the plot.
+function layout(extra) {
+  return Object.assign({
+    paper_bgcolor: css("--surface"), plot_bgcolor: css("--surface"),
+    font: { family: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color: css("--ink"), size: 13 },
+    margin: { l: 10, r: 20, t: 30, b: 10 },
+    hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--axis"), font: { color: css("--ink") } },
+    legend: { orientation: "h", x: 0, y: -0.18, font: { color: css("--ink-2") } },
+  }, extra);
+}
+function axis(title, extra) {
+  return Object.assign({
+    title: { text: title, font: { color: css("--ink-2"), size: 12.5 } }, automargin: true,
+    gridcolor: css("--grid"), linecolor: css("--axis"), zeroline: false, tickfont: { color: css("--ink-2") },
+  }, extra);
+}
+function refLine(axisName, value, text) {
+  const v = axisName === "x";
+  return {
+    shape: { type: "line", layer: "below", xref: v ? "x" : "paper", yref: v ? "paper" : "y",
+             x0: v ? value : 0, x1: v ? value : 1, y0: v ? 0 : value, y1: v ? 1 : value,
+             line: { color: css("--ink-2"), width: 1.2, dash: "dot" } },
+    annotation: { xref: v ? "x" : "paper", yref: v ? "paper" : "y", x: v ? value : 1, y: v ? 1 : value,
+                  xanchor: v ? "left" : "right", yanchor: "bottom", showarrow: false, text: esc(text),
+                  font: { size: 11.5, color: css("--ink-2") } },
+  };
+}
+
+// ---------------------------------------------------------------- highlights and counts
+function drawCards() {
+  const box = $("#cards");
+  box.replaceChildren(...D.highlights.map((h) => el("div", { class: "card " + (h.worked ? "ok" : "no") },
+    el("div", { class: "t" }, el("span", { class: "mark", "aria-hidden": "true" }, h.worked ? "✓" : "✗"),
+       (h.worked ? "Worked: " : "Did not work: ") + h.title),
+    el("p", {}, h.detail))));
+  const p = D.prompt;
+  $("#prompt-counts").textContent = `${p.sections} sections, ${p.labels} verdict labels, ${p.conditions} scored ` +
+    `conditions, ${p.scientists} scientist personas`;
+  $("#note").textContent = D.note;
+}
+
+// ---------------------------------------------------------------- SciFact systems
+const GROUPS = [["main method", "--s1"], ["baseline", "--s2"], ["ablation", "--s3"], ["variant", "--s4"], ["control", "--muted-mark"]];
+const groupOf = (role) => (GROUPS.find(([g]) => role.startsWith(g)) || ["control"])[0];
+const METRICS = {
+  balanced_accuracy: { title: "balanced accuracy (higher is better)", range: [0.38, 1.0], ref: [0.5, "chance 0.5"] },
+  auroc: { title: "AUROC (higher is better)", range: [0.38, 1.0], ref: [0.5, "chance 0.5"] },
+  brier: { title: "Brier score (lower is better)", range: [0, 0.55], ref: [0.25, "always 50%: 0.25"] },
+  support_recall: { title: "SUPPORT recall (share of true claims called true)", range: [0, 1.02] },
+  contradict_recall: { title: "CONTRADICT recall (share of false claims called false)", range: [0, 1.02] },
+};
+const sysName = (s) => `<b>${esc(s.id)}</b> ${esc(s.role)}${s.n !== 200 ? ` (n = ${s.n})` : ""}`;
+
+function drawSystems() {
+  const m = $("#metric").value, M = METRICS[m], sys = D.scifact.systems;
+  const order = sys.map(sysName);
+  const traces = GROUPS.map(([g, color]) => {
+    const ss = sys.filter((s) => groupOf(s.role) === g && s[m] != null);
+    const ci = m === "balanced_accuracy";
+    return {
+      type: "scatter", mode: "markers", name: g, y: ss.map(sysName), x: ss.map((s) => s[m]),
+      marker: { size: 12, color: css(color), line: { width: 2, color: css("--surface") } },
+      error_x: ci ? { type: "data", symmetric: false, thickness: 2, width: 0, color: css(color),
+                      array: ss.map((s) => (s.ci ? s.ci[1] - s[m] : 0)),
+                      arrayminus: ss.map((s) => (s.ci ? s[m] - s.ci[0] : 0)) } : { visible: false },
+      customdata: ss.map((s) => [esc(s.setup), esc(s.design), s.n, esc(s.fmt[m]), ci ? esc(s.ci_text) : ""]),
+      hovertemplate: "%{y}<br>%{customdata[0]}<br>%{customdata[1]}, n = %{customdata[2]}<br>" +
+                     "<b>%{customdata[3]}</b> %{customdata[4]}<extra></extra>",
+    };
+  }).filter((t) => t.x.length);
+  const ref = M.ref ? refLine("x", ...M.ref) : null;
+  Plotly.react("chart-systems", traces, layout({
+    height: 90 + 40 * sys.length, margin: { l: 10, r: 20, t: 26, b: 10 },
+    xaxis: axis(M.title, { range: M.range }),
+    yaxis: axis("", { type: "category", categoryorder: "array", categoryarray: order, autorange: "reversed",
+                      gridcolor: css("--grid") }),
+    shapes: ref ? [ref.shape] : [], annotations: ref ? [ref.annotation] : [],
+  }), CONFIG);
+  $("#table-systems").replaceChildren(tableOf(
+    ["id", "role", "setup", "design", "n", "balanced accuracy [95% Wilson CI]", "AUROC", "Brier", "recall SUPPORT",
+     "recall CONTRADICT", "cost"],
+    sys.map((s) => [s.id, s.role, s.setup, s.design, num(s.n), num(`${s.fmt.balanced_accuracy} ${s.ci_text}`),
+                    num(s.fmt.auroc), num(s.fmt.brier), num(s.fmt.support_recall), num(s.fmt.contradict_recall),
+                    num(s.cost_text)])));
+}
+
+function drawComparisons() {
+  const auroc = $("#delta").value === "auroc", cs = D.scifact.comparisons;
+  const name = (c) => `<b>${esc(c.label)}</b> ${esc(c.change)}`;
+  const kinds = [["pre-registered", "circle"], ["post hoc", "circle-open"]];
+  const traces = kinds.map(([k, symbol]) => {
+    const ss = cs.filter((c) => (k === "post hoc") === c.kind.startsWith("post") && (auroc ? c.delta_auroc != null : true));
+    const v = (c) => (auroc ? c.delta_auroc : c.delta), lo = (c) => (auroc ? c.auroc_ci : c.ci);
+    return {
+      type: "scatter", mode: "markers", name: k, y: ss.map(name), x: ss.map(v),
+      marker: { size: 12, symbol, color: css("--s1"), line: { width: 2, color: css("--s1") } },
+      error_x: { type: "data", symmetric: false, thickness: 2, width: 0, color: css("--s1"),
+                 array: ss.map((c) => lo(c)[1] - v(c)), arrayminus: ss.map((c) => v(c) - lo(c)[0]) },
+      customdata: ss.map((c) => [esc(c.kind), c.n, esc(auroc ? c.auroc_text : c.text), esc(c.reading),
+                                 c.mcnemar.b, c.mcnemar.c, esc(c.p_text)]),
+      hovertemplate: "%{y}<br>%{customdata[0]}, n = %{customdata[1]}<br><b>%{customdata[2]}</b> %{customdata[3]}" +
+                     (auroc ? "" : "<br>exact McNemar: b = %{customdata[4]}, c = %{customdata[5]}, p = %{customdata[6]}") +
+                     "<extra></extra>",
+    };
+  }).filter((t) => t.x.length);
+  const zero = refLine("x", 0, "no difference");
+  Plotly.react("chart-comparisons", traces, layout({
+    height: 90 + 46 * cs.length,
+    xaxis: axis(auroc ? "Δ AUROC (paired bootstrap 95% CI)" : "Δ balanced accuracy (paired bootstrap 95% CI)"),
+    yaxis: axis("", { type: "category", categoryorder: "array", categoryarray: cs.map(name), autorange: "reversed" }),
+    shapes: [zero.shape], annotations: [zero.annotation],
+  }), CONFIG);
+  $("#table-comparisons").replaceChildren(tableOf(
+    ["Δ", "what changes", "design", "n", "Δ balanced accuracy [95% CI]", "exact McNemar b / c, p", "Δ AUROC [95% CI]", "reading"],
+    cs.map((c) => [c.label, c.change, c.kind, num(c.n), num(c.text), num(`${c.mcnemar.b} / ${c.mcnemar.c}, p = ${c.p_text}`),
+                   num(c.auroc_text || "–"), c.reading])));
+}
+
+// ---------------------------------------------------------------- SciFact claim browser
+const MAIN4 = ["A", "B", "C", "D"];
+const CLAIM_FILTERS = {
+  all: () => true,
+  search: (it) => it.correct.B && it.correct.C && !it.correct.A && !it.correct.D,
+  allright: (it) => MAIN4.every((k) => it.correct[k]),
+  allwrong: (it) => MAIN4.every((k) => !it.correct[k]),
+};
+function fillClaims() {
+  const f = CLAIM_FILTERS[$("#claim-filter").value];
+  const opts = D.scifact.items.filter(f).map((it, i) => el("option", { value: it.id }, `${it.id}: ${it.claim}`));
+  $("#claim").replaceChildren(...opts);
+  drawClaim();
+}
+function drawClaim() {
+  const it = D.scifact.items.find((x) => x.id === $("#claim").value);
+  if (!it) { $("#claim-view").replaceChildren(el("p", { class: "note" }, "No claim matches this filter.")); return; }
+  const roles = Object.fromEntries(D.scifact.systems.map((s) => [s.id, s]));
+  $("#claim-view").replaceChildren(
+    el("div", { class: "box" }, el("div", { class: "k" }, "input claim"), it.claim),
+    el("div", { class: "box" }, el("div", { class: "k" }, "gold label (ground truth)"), it.gold),
+    tableOf(["system", "setup", "accuracy score 0–100 (output)", "verdict vs gold"],
+      Object.keys(it.scores).map((k) => [`${k} (${roles[k].role})`, roles[k].setup, num(it.score_text[k]), el("td", {}, mark(it.correct[k]))])),
+    el("p", { class: "note" }, "A score ≥ 50 counts as SUPPORT; a missing score counts as wrong. E and F ran on 40 claims only."));
+}
+
+// ---------------------------------------------------------------- Exp07
+function drawExp07() {
+  const e = D.exp07, s = e.summary, tr = e.trajectory;
+  $("#exp07-lede").textContent = `The loop (Codex agent with web search) re-checks its corrected text until every claim ` +
+    `is self-rated at least ${e.threshold}% accurate. A Haiku judge that sees the gold evidence abstract decides whether ` +
+    `the text is correct; the loop never sees that abstract. ${e.text.self} of the ${s.n_items} final answers were ` +
+    `self-rated ≥ ${e.threshold}% accurate; the judge rated ${e.text.judge} ${e.text.judge_ci} of them correct ` +
+    `(${e.text.before} were correct before any correction).`;
+  const traces = [
+    { name: "latest proposal judged correct (share)", y: tr.map((t) => t.judge_correct), color: "--s1",
+      cd: tr.map((t) => [t.n, ""]), ht: "pass %{x}: <b>%{y:.0%}</b> judged correct (n = %{customdata[0]})" },
+    { name: "loop's own accuracy rating of the text it checks (mean / 100)", y: tr.map((t) => t.self_accuracy_of_input),
+      color: "--s2", cd: tr.map((t) => [t.n_self, ""]), ht: "pass %{x}: self-rating <b>%{y:.0%}</b> (n = %{customdata[0]} still running)" },
+  ].map((t) => ({ type: "scatter", mode: "lines+markers", name: t.name, x: tr.map((p) => p.k), y: t.y,
+                  line: { width: 2, color: css(t.color) }, marker: { size: 8, color: css(t.color), line: { width: 2, color: css("--surface") } },
+                  customdata: t.cd, hovertemplate: t.ht + "<extra></extra>" }));
+  Plotly.react("chart-exp07", traces, layout({
+    height: 400, xaxis: axis("passes completed (stopped proposals carried forward)", { dtick: 1 }),
+    yaxis: axis("share / mean", { range: [0, 1.02], tickformat: ".0%" }), legend: { orientation: "h", x: 0, y: -0.25 },
+  }), CONFIG);
+  $("#table-exp07").replaceChildren(tableOf(["pass", "n judged", "judged correct", "loop self-rating of its input (mean, 0–100)",
+    "n still running (self-rated)"], e.table.map((r) => r.map(num))));
+}
+const LOOP_FILTERS = {
+  all: () => true,
+  repaired: (r) => !r.original_correct && r.output_correct,
+  harmed: (r) => r.original_correct && !r.output_correct,
+  "still-wrong": (r) => !r.original_correct && !r.output_correct,
+  "still-right": (r) => r.original_correct && r.output_correct,
+};
+function fillLoop() {
+  const f = LOOP_FILTERS[$("#loop-filter").value];
+  $("#loop").replaceChildren(...D.exp07.items.filter(f).map((r) => el("option", { value: r.id }, `${r.id}: ${r.original}`)));
+  drawLoop();
+}
+function drawLoop() {
+  const r = D.exp07.items.find((x) => x.id === $("#loop").value);
+  if (!r) { $("#loop-view").replaceChildren(el("p", { class: "note" }, "No claim matches this filter.")); return; }
+  $("#loop-view").replaceChildren(
+    el("div", { class: "box" }, el("div", { class: "k" }, `input claim (gold label: ${r.gold})`), r.original, " ",
+       mark(r.original_correct)),
+    el("div", { class: "box" }, el("div", { class: "k" },
+       `loop output after ${r.passes} pass${r.passes > 1 ? "es" : ""}, self-rated ${r.self_rating}% accurate`), r.output, " ",
+       mark(r.output_correct)),
+    el("div", { class: "box" }, el("div", { class: "k" }, "judge's explanation (Haiku, sees the gold evidence)"), r.explanation));
+}
+
+// ---------------------------------------------------------------- Exp08
+const ARMS = [["naive", "--s2"], ["rigorous", "--s1"]];
+function curve(id, key, title, range, ref, fromPass = 0) {
+  const traces = [];
+  for (const [a, color] of ARMS) {
+    const c = D.exp08.curves[a].filter((p) => p.pass >= fromPass);
+    const val = (p) => (key === "score" ? p.score_mean : p.fix.mean), ci = (p) => (key === "score" ? p.score_ci95 : p.fix.ci95);
+    const x = c.map((p) => p.pass);
+    traces.push({ type: "scatter", mode: "lines", x, y: c.map((p) => ci(p)[1]), line: { width: 0 }, hoverinfo: "skip", showlegend: false },
+      { type: "scatter", mode: "lines", x, y: c.map((p) => ci(p)[0]), line: { width: 0 }, fill: "tonexty",
+        fillcolor: rgba(css(color), 0.15), hoverinfo: "skip", showlegend: false },
+      { type: "scatter", mode: "lines+markers", name: `${a} prompt (n = ${D.exp08.passages.length} passages)`, x, y: c.map(val),
+        line: { width: 2, color: css(color) }, marker: { size: 8, color: css(color), line: { width: 2, color: css("--surface") } },
+        customdata: c.map((p) => [ci(p)[0], ci(p)[1]]),
+        hovertemplate: `${a}, pass %{x}: <b>%{y:.${key === "score" ? 1 : 3}f}</b> [%{customdata[0]:.${key === "score" ? 1 : 3}f}, %{customdata[1]:.${key === "score" ? 1 : 3}f}]<extra></extra>` });
+  }
+  if (range === "fit") {  // axis floor just below the lowest interval bound, so no band is cut off
+    const lo = Math.min(...ARMS.flatMap(([a]) => D.exp08.curves[a].filter((p) => p.pass >= fromPass).map((p) => p.fix.ci95[0])));
+    range = [Math.floor(lo * 20) / 20, 1.005];
+  }
+  const r = ref ? refLine("y", ...ref) : null;
+  Plotly.react(id, traces, layout({
+    height: 360, title: { text: esc(title), font: { size: 14 }, x: 0, xanchor: "left" }, margin: { l: 10, r: 20, t: 40, b: 10 },
+    xaxis: axis("correction passes (0 = corrupted input)", { dtick: 1 }), yaxis: axis("", { range }),
+    shapes: r ? [r.shape] : [], annotations: r ? [r.annotation] : [],
+    legend: { orientation: "h", x: 0, y: -0.3, traceorder: "normal" },  // fills would otherwise reverse the order
+  }), CONFIG);
+}
+function bars(id, title, series, ref) {
+  const traces = ARMS.map(([a, color]) => ({ type: "scatter", mode: "lines+markers", name: `${a} prompt`, x: [0, 1, 2, 3, 4],
+    y: series[a], line: { width: 2, color: css(color) }, marker: { size: 8, color: css(color), line: { width: 2, color: css("--surface") } },
+    hovertemplate: `${a}, pass %{x}: <b>%{y}</b><extra></extra>` }));
+  const r = ref ? refLine("y", ...ref) : null;
+  Plotly.react(id, traces, layout({
+    height: 320, title: { text: esc(title), font: { size: 14 }, x: 0, xanchor: "left" }, margin: { l: 10, r: 20, t: 40, b: 10 },
+    xaxis: axis("correction passes (0 = corrupted input)", { dtick: 1 }), yaxis: axis("", { rangemode: "tozero" }),
+    shapes: r ? [r.shape] : [], annotations: r ? [r.annotation] : [], legend: { orientation: "h", x: 0, y: -0.3 },
+  }), CONFIG);
+}
+function drawExp08() {
+  const e = D.exp08, fr = e.fix_rate;
+  $("#exp08-lede").textContent = `${e.passages.length} AI-research passages from Wikipedia and arXiv, most with injected ` +
+    `factual errors (annotated with the original sentence as ground truth) and ${e.controls_k0.naive.n} clean controls. ` +
+    `Each prompt arm corrects every passage for four forced passes; a Haiku judge compares each text with the original ` +
+    `passage. Judge score, corrupted → pass 1 → pass 4: naive ${e.text.naive.score}, rigorous ${e.text.rigorous.score}. ` +
+    `Weighted edit-fix score pass 1 → 4: naive ${e.text.naive.fix}, rigorous ${e.text.rigorous.fix}. Longer, more hedged ` +
+    `texts across passes are a post hoc observation.`;
+  curve("chart-exp08-score", "score", "Judge score 0–100 vs the original passage (95% CI)", [0, 104],
+        [e.reference_score, "original passage scored by the same judge"]);
+  curve("chart-exp08-fix", "fix", "Weighted edit-fix score of injected errors, passes 1–4 (95% CI; axis does not start at 0)", "fit", null, 1);
+  bars("chart-exp08-words", "Mean words per passage (post hoc)", { naive: e.words.naive, rigorous: e.words.rigorous },
+       [e.words.original, "original passage"]);
+  bars("chart-exp08-hedges", "Hedge words, all passages (post hoc)", e.hedges, null);
+  $("#table-exp08").replaceChildren(tableOf(["prompt", "pass", "judge score [95% CI]", "edit-fix score [95% CI]", "mean words", "hedge words"],
+    e.table.map(([a, ...r]) => [a, ...r.map(num)])),
+    el("p", { class: "note" }, `Per-passage fix rate, pass 1 → pass 4 (pre-registered secondary, n = ${fr.rigorous.n} passages with edits): ` +
+      `naive ${e.fix_rate_text.naive}, rigorous ${e.fix_rate_text.rigorous}. Tests and intervals: README and paper.`));
+}
+function fillPassages() {
+  $("#passage").replaceChildren(...D.exp08.passages.map((p) => el("option", { value: p.id },
+    `${p.title} (${p.k ? p.k + " injected edit" + (p.k > 1 ? "s" : "") : "clean control"})`)));
+  drawPassage();
+}
+function drawPassage() {
+  const p = D.exp08.passages.find((x) => x.id === $("#passage").value), arm = $("#arm").value, k = +$("#pass").value;
+  const ps = p.passes[arm][k];
+  $("#pass-label").textContent = k === 0 ? "0 (corrupted input)" : String(k);
+  const diff = el("div", { class: "diff" });
+  diff.innerHTML = ps.diff;  // escaped by render_html.word_diff_html; only <del>/<ins> are markup
+  const errs = p.errors.length ? tableOf(["edit", "type", "ground truth (original sentence)", "corrupted input sentence",
+      "naive fix score, pass 0 → 4", "rigorous fix score, pass 0 → 4"],
+    p.errors.map((e) => [num(e.id), e.type, e.original, e.corrupted,
+      num(e.fix.naive.map((v) => (v == null ? "–" : v)).join(" → ")), num(e.fix.rigorous.map((v) => (v == null ? "–" : v)).join(" → "))]))
+    : el("p", { class: "note" }, "Clean control: no injected edit. Any change is a rewrite of the source text (not necessarily a factual harm).");
+  const src = el("a", { href: p.url, rel: "noopener" }, p.title);
+  $("#passage-view").replaceChildren(
+    el("p", { class: "note" }, "Source: ", src, ` (${p.source}, ${p.license}). Judge score at this pass: ${ps.score}/100; ${ps.words} words.`),
+    el("div", { class: "box" }, el("div", { class: "k" }, k === 0 ? "corrupted input compared with the original passage (ground truth)"
+      : `${arm} prompt, pass ${k}, compared with the original passage (ground truth): removed / added`), diff),
+    errs);
+}
+
+// ---------------------------------------------------------------- glossary (docs/glossary.md via data.json)
+function inline(md) {  // escape first, then turn [text](url) and `code` into markup; relative links resolve from docs/
+  return esc(md).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, t, u) => {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u) && !/^https?:/i.test(u)) return t;  // no javascript: or other schemes
+    return `<a href="${/^https?:/i.test(u) ? u : REPO + "docs/" + u}" rel="noopener">${t}</a>`;
+  }).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function drawGlossary() {
+  const q = $("#gloss-filter").value.toLowerCase();
+  const rows = D.glossary.filter((g) => !q || (g.term + g.plain + g.technical).toLowerCase().includes(q));
+  const t = el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "term"), el("th", {}, "in plain words"), el("th", {}, "technical definition"))));
+  const b = el("tbody");
+  for (const g of rows) {
+    const tr = el("tr", {}, el("td", {}, el("b", {}, g.term)), el("td"), el("td"));
+    tr.children[1].innerHTML = inline(g.plain);
+    tr.children[2].innerHTML = inline(g.technical);
+    b.append(tr);
+  }
+  t.append(b);
+  $("#gloss-table").replaceChildren(t);
+}
+
+// ---------------------------------------------------------------- theme and wiring
+function drawCharts() { drawSystems(); drawComparisons(); drawExp07(); drawExp08(); }
+function setTheme(mode) {
+  if (mode === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", mode);
+  $("#theme").textContent = "Theme: " + mode;
+  localStorage.setItem("afc-theme", mode);
+  if (D) drawCharts();
+}
+$("#theme").addEventListener("click", () => {
+  const next = { auto: "light", light: "dark", dark: "auto" }[localStorage.getItem("afc-theme") || "auto"];
+  setTheme(next);
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && drawCharts());
+setTheme(localStorage.getItem("afc-theme") || "auto");
+
+fetch("data.json").then((r) => r.json()).then((data) => {
+  D = data;
+  drawCards();
+  drawCharts();
+  fillClaims();
+  fillLoop();
+  fillPassages();
+  drawGlossary();
+  $("#metric").addEventListener("change", drawSystems);
+  $("#delta").addEventListener("change", drawComparisons);
+  $("#claim-filter").addEventListener("change", fillClaims);
+  $("#claim").addEventListener("change", drawClaim);
+  $("#loop-filter").addEventListener("change", fillLoop);
+  $("#loop").addEventListener("change", drawLoop);
+  for (const id of ["#passage", "#arm", "#pass"]) $(id).addEventListener("input", drawPassage);
+  $("#gloss-filter").addEventListener("input", drawGlossary);
+}).catch((err) => {
+  document.querySelector("main").prepend(el("p", { class: "note" }, "Could not load data.json: " + err));
+});
+</script>
+</body>
+</html>

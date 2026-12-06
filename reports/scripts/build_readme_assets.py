@@ -181,6 +181,12 @@ def system_rows(d: dict) -> list[dict]:
         m = metrics.binary_metrics(yy, pp) | sf.recalls(yy, pp)
         rows.append({"key": key, "id": sid, "role": role, "setup": setup, "design": design, "metrics": m,
                      "balanced": yy.count(True) == yy.count(False) and key != "constant", "cost": cost})
+    for r in rows:  # one wording for the README table and the site
+        r["cost_text"] = (f"$0 billed (${fmt(r['cost'], 2)} notional)" if r["key"] in NOTIONAL
+                          else f"${fmt(r['cost'], 2)}" if r["cost"] else "$0 (no model call)")
+        # Wilson CI of accuracy equals the balanced-accuracy CI only on the exactly balanced 100/100 sample.
+        r["ci_text"] = (ci(*r["metrics"]["accuracy_ci"]) if r["balanced"] else
+                        "(exact by design)" if r["key"] == "constant" else "(n = 40, unbalanced: see Fig. 1)")
     return rows
 
 
@@ -188,15 +194,10 @@ def scifact_table(d: dict) -> str:
     rows = []
     for r in system_rows(d):
         m = r["metrics"]
-        ba = fmt(m["balanced_accuracy"])
-        # Wilson CI of accuracy equals the balanced-accuracy CI only on the exactly balanced 100/100 sample.
-        ba += f" {ci(*m['accuracy_ci'])}" if r["balanced"] else (" (exact by design)" if r["key"] == "constant"
-                                                                   else " (n = 40, unbalanced: see Fig. 1)")
         auroc = fmt(m["auroc"]) if m["auroc"] is not None else "–"
-        cost = f"${fmt(r['cost'], 2)}" if r["cost"] else "$0 (no model call)"
-        cost = f"$0 billed (${fmt(r['cost'], 2)} notional)" if r["key"] in NOTIONAL else cost
-        rows.append([r["id"], r["role"], cell(r["setup"]), r["design"], str(m["n"]), ba, auroc,
-                     f"{fmt(m['SUPPORT_recall'], 2)} / {fmt(m['CONTRADICT_recall'], 2)}", cost])
+        rows.append([r["id"], r["role"], cell(r["setup"]), r["design"], str(m["n"]),
+                     f"{fmt(m['balanced_accuracy'])} {r['ci_text']}", auroc,
+                     f"{fmt(m['SUPPORT_recall'], 2)} / {fmt(m['CONTRADICT_recall'], 2)}", r["cost_text"]])
     return table(["id", "role", "setup", "design", "n", "balanced accuracy [95% Wilson CI]", "AUROC",
                   "recall SUPPORT / CONTRADICT", "cost"], rows) + "\n\n" + subset_note(d)
 
@@ -568,7 +569,10 @@ def site_data(d: dict) -> dict:
     for i, item in d["items"].items():
         scores = {r["id"]: d["preds"][r["key"]][i]["p_true"] for r in sy
                   if r["key"] in d["preds"] and i in d["preds"][r["key"]]}
-        items.append({"id": i, "claim": item["text"], "gold": gold(item["label"]), "scores": scores})
+        items.append({"id": i, "claim": item["text"], "gold": gold(item["label"]), "scores": scores,
+                      "score_text": {k: "no score" if v is None else fmt(v, 0, scale=100) for k, v in scores.items()},
+                      "correct": {k: metrics.predictions([item["label"]], [v])[0] == item["label"]
+                                  for k, v in scores.items()}})
     loop = []
     for r in d["loop"]:
         first, final = r["passes"][0]["input_text"], r["output_text"]
@@ -617,6 +621,11 @@ def site_data(d: dict) -> dict:
                          "support_recall": r["metrics"]["SUPPORT_recall"],
                          "contradict_recall": r["metrics"]["CONTRADICT_recall"], "cost": r["cost"],
                          "label": f"{r['id']}: {r['setup']}",
+                         "fmt": {m: "–" if r["metrics"][k] is None else fmt(r["metrics"][k])
+                                 for m, k in (("balanced_accuracy", "balanced_accuracy"), ("auroc", "auroc"),
+                                              ("brier", "brier"), ("support_recall", "SUPPORT_recall"),
+                                              ("contradict_recall", "CONTRADICT_recall"))},
+                         "ci_text": r["ci_text"], "cost_text": r["cost_text"],
                          "text": fmt(r["metrics"]["balanced_accuracy"]) + (f" {ci(*r['metrics']['accuracy_ci'])}"
                                                                            if r["balanced"] else "")}
                         for r in sy],
@@ -624,6 +633,9 @@ def site_data(d: dict) -> dict:
                              "delta": c["delta_balanced_accuracy"], "ci": c["ci95"], "mcnemar": c["mcnemar"],
                              "delta_auroc": c["delta_auroc"], "auroc_ci": c["auroc_ci95"],
                              "reading": arrow_of(*c["ci95"]),
+                             "p_text": pval(c["mcnemar"]["pvalue"]),
+                             "auroc_text": "" if c["delta_auroc"] is None else
+                             f"{fmt(c['delta_auroc'], 3, True)} {ci(*c['auroc_ci95'], 3, True)}",
                              "text": f"{fmt(c['delta_balanced_accuracy'], 3, True)} {ci(*c['ci95'], 3, True)}"}
                             for c in comparison_rows(d)],
             "items": items},
@@ -633,6 +645,9 @@ def site_data(d: dict) -> dict:
                                                                   "self_labelled_share")},
                   "threshold": d["loop_config"]["accuracy_threshold"],
                   "trajectory": d["exp07"]["codex"]["trajectory"], "items": loop,
+                  "table": [[str(t["k"]), str(t["n"]), "–" if t["judge_correct"] is None else pct(t["judge_correct"], 1),
+                             "–" if t["self_accuracy_of_input"] is None else fmt(t["self_accuracy_of_input"], 1, scale=100),
+                             str(t["n_self"])] for t in d["exp07"]["codex"]["trajectory"]],
                   "text": {"self": pct(d["exp07"]["codex"]["self_labelled_share"]),
                            "judge": pct(d["exp07"]["codex"]["H2_self_label_precision"]["precision"]),
                            "judge_ci": ci(*d["exp07"]["codex"]["H2_self_label_precision"]["ci95"], 0, scale=100),
@@ -643,6 +658,12 @@ def site_data(d: dict) -> dict:
                   "reference_score": e["validity"]["haiku"]["original_mean_score"],
                   "words": words, "hedges": {a: d["posthoc"]["drift"][a]["hedge_words_by_pass"] for a in ARMS},
                   "passages": passages,
+                  "table": [[a, str(c["pass"]), f"{fmt(c['score_mean'], 1)} {ci(*c['score_ci95'], 1)}",
+                             "– (input)" if c["pass"] == 0 else f"{fmt(c['fix']['mean'], 3)} {ci(*c['fix']['ci95'], 3)}",
+                             fmt(words[a][c["pass"]], 1), str(d["posthoc"]["drift"][a]["hedge_words_by_pass"][c["pass"]])]
+                            for a in ARMS for c in e["arms"][a]["curve"]],
+                  "fix_rate_text": {a: f"{fmt(e['arms'][a]['fix_rate_pass4_vs_pass1']['mean_first'], 3)} → "
+                                       f"{fmt(e['arms'][a]['fix_rate_pass4_vs_pass1']['mean_second'], 3)}" for a in ARMS},
                   "text": {a: {"score": " → ".join(fmt(e["arms"][a]["curve"][s]["score_mean"], 1) for s in (0, 1, 4)),
                                "fix": " → ".join(fmt(e["arms"][a]["curve"][s]["fix"]["mean"], 2) for s in (1, 4))}
                            for a in ARMS}},
