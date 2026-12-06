@@ -145,9 +145,10 @@
 
 <section id="verdicts" aria-labelledby="h-verdicts">
   <h2 id="h-verdicts">Verdicts on SciFact (Exp01–05)</h2>
-  <p class="lede">Each system rates 200 balanced SciFact claims (100 SUPPORT, 100 CONTRADICT) on a 0–100 accuracy scale;
-    ≥ 50 counts as SUPPORT. A is the baseline, B the main method, C and D remove one ingredient each (ablations), E and F
-    swap the backend on 40 claims, and A′, R and S are controls. Whiskers: 95% Wilson interval, shown only where it is
+  <p class="lede">Systems A–D and the controls rate the same 200 balanced SciFact claims (100 SUPPORT, 100 CONTRADICT) on a
+    0–100 accuracy scale with one <code>gpt-6-luna</code> call per claim; ≥ 50 counts as SUPPORT. A is the baseline, B the
+    main method, C and D remove one ingredient each (ablations; D is post hoc), E and F are post hoc agent runs on the
+    first 40 claims (F with <code>claude-haiku-5-5</code>), and A′, R and S are controls. Whiskers: 95% Wilson interval, shown only where it is
     valid as a balanced-accuracy interval (the exactly balanced 200-claim sample).</p>
   <div class="controls">
     <label>Metric <select id="metric">
@@ -512,7 +513,7 @@ function drawExp08() {
   bars("chart-exp08-hedges", "Hedge words, all passages (post hoc)", e.hedges, null);
   $("#table-exp08").replaceChildren(tableOf(["prompt", "pass", "judge score [95% CI]", "edit-fix score [95% CI]", "mean words", "hedge words"],
     e.table.map(([a, ...r]) => [a, ...r.map(num)])),
-    el("p", { class: "note" }, `Per-passage fix rate, pass 1 → pass 4 (pre-registered secondary, n = ${fr.rigorous.n} passages with edits): ` +
+    el("p", { class: "note" }, `Per-passage fix rate, pass 1 → pass 4 (test specified in the analysis script committed with the pre-registration, n = ${fr.rigorous.n} passages with edits): ` +
       `naive ${e.fix_rate_text.naive}, rigorous ${e.fix_rate_text.rigorous}. Tests and intervals: README and paper.`));
 }
 function fillPassages() {

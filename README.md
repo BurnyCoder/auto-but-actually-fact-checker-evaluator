@@ -29,15 +29,16 @@ terms are explained in the [glossary](docs/glossary.md).
 
 **What worked**
 
-- **Web search improved verdicts.** On 200 balanced SciFact claims, the full prompt with search (B) beat the simple no-search call (A): balanced accuracy 0.865 vs 0.755, Δ +0.110 [+0.062, +0.160], exact McNemar p = 2.7 × 10⁻⁵ (pre-registered primary test). Search with the minimal prompt (C) gave Δ +0.135 [+0.086, +0.186] (pre-registered).
-- **One correction pass with search fixed many errors.** Exp07: the correction loop raised gold-judged correctness from 49% to 62% (Δ +0.13 [+0.02, +0.24], p = 0.035, n = 100, pre-registered). Exp08: one pass raised reference-judge scores from 38.6 to 90.4 (naive prompt) and from 40.0 to 85.7 (rigorous; Wilcoxon p = 6.8 × 10⁻⁴ and 8.8 × 10⁻⁴, n = 20 passages), fully correcting 44/48 and 45/48 annotated edits.
+- **Web search improved verdicts.** On 200 balanced SciFact claims, adding web search to the minimal prompt (C − A) raised balanced accuracy from 0.755 to 0.890, Δ +0.135 [+0.086, +0.186] (pre-registered secondary). The pre-registered primary comparison, the full prompt with search vs the simple no-search call (B − A, which changes both), gave Δ +0.110 [+0.062, +0.160], exact McNemar p = 2.7 × 10⁻⁵.
+- **Correcting with web search fixed many errors.** Exp07: the correction loop raised gold-judged correctness from 49% to 62% (+13 percentage points [+2, +24], p = 0.035, n = 100, pre-registered); its first proposed correction already scored 61%. Exp08: one pass raised reference-judge scores from 38.6 to 90.4 (naive prompt) and from 40.0 to 85.7 (rigorous; Wilcoxon p = 6.8 × 10⁻⁴ and 8.8 × 10⁻⁴, n = 20 passages, pre-registered H3), fully correcting 44/48 and 45/48 annotated edits. Looking up sources was allowed, and the corrector found the original source in 10 of 20 passages in each arm, so some fixes may come from retrieving the reference text.
 
 **What did not work (negative results)**
 
-- **No verdict gain from the long rigorous prompt was detected.** With search, B − C = −0.025 [−0.061, +0.010] (pre-registered); without search, D − A = +0.010 [−0.026, +0.047] (post hoc). The intervals include zero; this is not evidence of equivalence, and the prompt's extra outputs (label and condition scores) were not evaluated.
-- **The loop's "accurate" label is not verification.** Exp07: 100% of final answers were self-rated at least 90% accurate, while the gold-evidence judge rated 62% [52, 71] of them correct.
-- **Extra passes added no detectable gain.** Exp07, first correction → final output: Δ +0.01 [−0.06, +0.08]. Exp08, pass 4 − pass 1 score: naive −1.00 [−6.75, +5.30], rigorous +0.45 [−4.55, +4.80] (pre-registered).
-- **Repeated rigorous passes eroded fixes.** Exp08: the rigorous arm's per-passage fix rate fell 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022], Wilcoxon p = 0.015, pre-registered) while the naive arm went 0.972 → 0.978. Post hoc inspection associated the loss with hedged or dropped facts. Clean control passages were rewritten in every case (0/4 unchanged per arm).
+- **No verdict gain from the long rigorous prompt was detected.** With search, B − C = −0.025 [−0.061, +0.010] (pre-registered secondary); without search, D − A = +0.010 [−0.026, +0.047] (post hoc). The intervals include zero; this is not evidence of equivalence, and the prompt's extra outputs (label and condition scores) were not evaluated.
+- **The rigorous prompt corrected no better than the naive one.** Exp08 H2 (pre-registered): at pass 1 the rigorous prompt scored lower than the naive one on 16 of 20 passages and higher on 3 (Wilcoxon p = 0.017); the mean difference, −4.65 [−10.15, +1.80], has an interval that includes zero. At pass 4: −3.20 [−8.40, +1.75], p = 0.29.
+- **The loop's "accurate" label is not verification.** Exp07: 100% of final answers were self-rated at least 90% accurate, while the gold-evidence judge rated 62% [52, 71] of them correct (pre-registered H2).
+- **Extra passes added no detectable gain.** Exp07, first proposed correction → final output: +1 percentage point [−6, +8] (secondary H3, exploratory). Exp08, pass 4 − pass 1 score: naive −1.00 [−6.75, +5.30], rigorous +0.45 [−4.55, +4.80] (pre-registered H1).
+- **Extra passes eroded some fixes, most clearly under the rigorous prompt.** Exp08, primary judge: the rigorous arm's per-passage fix rate fell 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022]; 6 of 16 passages worse, 0 better; Wilcoxon p = 0.015 by normal approximation, exact sign test p = 0.031), while the naive arm went 0.972 → 0.978. The two arms were not compared directly, and this per-passage test is specified in the analysis script committed with the pre-registration rather than in its text. With the secondary judge the weighted edit-fix score fell in both arms (naive 0.958 → 0.927, rigorous 0.948 → 0.906). Post hoc inspection associated the loss with hedged or dropped facts. Clean control passages were rewritten in every case (naive 0/4, rigorous 0/4 unchanged).
 
 <!-- END generated:highlights -->
 
@@ -50,9 +51,11 @@ run anything from one quick question to a team of AI agents that search the web,
 - Letting the model **search the web** made its true/false calls clearly better.
 - The long rigorous prompt did **not** make the true/false calls detectably better. It made the answers much longer
   and adds detailed scores whose quality has not been checked against human judgments.
-- Asking the model to **fix** a text once, with web search, repaired many planted errors. Letting it **keep fixing
-  until it said it was sure** did not help: it called every answer accurate, yet many were still wrong, and with the
-  rigorous prompt the extra rounds slowly blurred correct facts into vaguer wording.
+- Asking the model to **fix** a text with web search repaired many planted errors. Letting it **keep fixing
+  until it said it was sure** brought no detectable further gain: it called every answer accurate, yet many were
+  still wrong, and the extra rounds blurred some correct facts into vaguer wording (most clearly with the rigorous
+  prompt, by the main judge).
+- When correcting texts, the long rigorous prompt did no better than a one-line instruction.
 
 The practical reading for these tested settings: give the model evidence, correct once, and check the result with
 something other than the model's own confidence.
@@ -107,8 +110,9 @@ the module-level graph is under [Architecture](#architecture).
 
 ## Results so far
 
-These SciFact runs use n = 200 balanced claims, `gpt-6-luna`, and one call per claim; A–C were pre-specified and D
-was post hoc. Full details
+Systems A–D and the controls use the same 200 balanced SciFact claims and one `gpt-6-luna` call per claim; E and F
+are agent runs on the first 40 of those claims (F with `claude-haiku-5-5`). A–C were pre-specified; D, E and F are
+post hoc. Full details
 are in [`reports/all_experiments.md`](reports/all_experiments.md) and the paper is
 [`reports/paper/paper.pdf`](reports/paper/paper.pdf).
 To rebuild the saved statistics, figures, PDF and offline screenshots, follow
@@ -130,7 +134,7 @@ To rebuild the saved statistics, figures, PDF and offline screenshots, follow
 | R | random control | uniform random score per claim (seed 0), no model | reference, computed here | 200 | 0.515 [0.446, 0.583] | 0.497 | 0.55 / 0.48 | $0 (no model call) |
 | S | constant control | always SUPPORT (score 100), no model | reference, computed here | 200 | 0.500 (exact by design) | 0.500 | 1.00 / 0.00 | $0 (no model call) |
 
-On the 40 claims that E and F share (post hoc), E reached balanced accuracy 0.876 and F 0.797. F's AUROC of 0.962 is above A (0.889), D (0.934), E (0.917) and below B (0.978), C (0.992) on the same claims.
+On the 40 claims that E and F share (post hoc), E reached balanced accuracy 0.876 and F 0.797. F's AUROC of 0.962 is above A (0.889), D (0.934), E (0.917) and below B (0.978), C (0.992) on the same claims. F had 1 unparsed answer(s), scored wrong, and 1 leak-flagged item(s).
 
 <!-- END generated:scifact-table -->
 
@@ -150,11 +154,11 @@ the table.*
 | comparison | what changes | n | Δ balanced accuracy [95% paired bootstrap CI] | McNemar b / c, exact p | Δ AUROC [95% CI]¹ | design | reading |
 |---|---|---|---|---|---|---|---|
 | B − A | main method vs baseline (prompt and search added) | 200 | +0.110 [+0.062, +0.160] | 3 / 25, p = 2.7 × 10⁻⁵ | +0.099 [+0.052, +0.150] | pre-registered primary | ▲ better |
-| C − A | search added, minimal prompt | 200 | +0.135 [+0.086, +0.186] | 2 / 29, p = 4.6 × 10⁻⁷ | +0.112 [+0.065, +0.163] | pre-registered | ▲ better |
-| B − C | rigorous prompt added, with search | 200 | −0.025 [−0.061, +0.010] | 9 / 4, p = 0.27 | −0.012 [−0.032, +0.004] | pre-registered | ≈ no detected difference |
+| C − A | search added, minimal prompt | 200 | +0.135 [+0.086, +0.186] | 2 / 29, p = 4.6 × 10⁻⁷ | +0.112 [+0.065, +0.163] | pre-registered secondary | ▲ better |
+| B − C | rigorous prompt added, with search | 200 | −0.025 [−0.061, +0.010] | 9 / 4, p = 0.27 | −0.012 [−0.032, +0.004] | pre-registered secondary | ≈ no detected difference |
 | D − A | rigorous prompt added, no search | 200 | +0.010 [−0.026, +0.047] | 6 / 8, p = 0.79 | +0.047 [+0.013, +0.082] | post hoc | ≈ no detected difference |
 | B − D | search added, rigorous prompt | 200 | +0.100 [+0.055, +0.148] | 2 / 22, p = 3.6 × 10⁻⁵ | +0.053 [+0.021, +0.089] | post hoc | ▲ better |
-| A′ − A | same system run twice (noise control) | 200 | +0.005 [−0.020, +0.031] | 3 / 4, p = 1.0 | +0.015 [−0.007, +0.038] | pre-registered | ≈ no detected difference |
+| A′ − A | same system run twice (noise control) | 200 | +0.005 [−0.020, +0.031] | 3 / 4, p = 1.0 | +0.015 [−0.007, +0.038] | pre-registered noise control | ≈ no detected difference |
 
 <!-- END generated:comparisons -->
 
@@ -164,9 +168,9 @@ In plain language:
 - **Better than the baseline:** both search-enabled single calls (B, C); search also helped when the rigorous prompt
   was already present (B − D).
 - **No detectable change:** adding the rigorous prompt, with or without search. Without search it ranked claims
-  somewhat better (Δ AUROC, post hoc) without changing the true/false calls.
-- **Controls:** the re-run of A moved by much less than the search effects, and the random and constant controls sit
-  at chance, so the gains are not artefacts of the scoring rule.
+  somewhat better (Δ AUROC, post hoc) with no detected change in the true/false calls.
+- **Controls:** the re-run of A moved by much less than the search effects, and the random and constant controls
+  confirm that chance level on this balanced set is 0.5 balanced accuracy and 0.5 AUROC.
 - The full prompt requests more qualitative output: label and condition scores with confidences, corrections and
   issue lists. This SciFact evaluation does not establish the usefulness or correctness of those additions.
 
@@ -186,15 +190,15 @@ accurate, and a Claude Haiku judge compared each text with the gold evidence:
 | Exp07, n = 100 SciFact claims | judged correct against gold evidence (Haiku judge) [95% Wilson CI] | loop's own label |
 |---|---|---|
 | original claims (control: no correction) | 49% | – |
-| after the first correction pass (ablation: single pass) | 61% | – |
+| first proposed correction (comparison point of the secondary H3) | 61% | – |
 | final loop output (method) | **62%** [52, 71] | **100%** rated ≥ 90% accurate (9 of 100 exactly 90%) |
 
 | comparison | Δ judged correct, percentage points [95% CI] | McNemar b / c, exact p |
 |---|---|---|
-| original → final output | +13 [+2, +24] | 10 / 23, p = 0.035 |
-| first correction → final output (later passes) | +1 [−6, +8] | 5 / 6, p = 1.0 |
+| original → final output (pre-registered H1) | +13 [+2, +24] | 10 / 23, p = 0.035 |
+| first proposed correction → final output (later passes; secondary H3, exploratory) | +1 [−6, +8] | 5 / 6, p = 1.0 |
 
-Repair rate of false originals: 52% (n = 46); harm rate of correct originals: 20% (n = 49). The Haiku judge rated 93% of the unedited originals consistently with their gold labels (n = 100); Haiku–Luna judge agreement 73%, Cohen's κ = 0.47 over 331 texts.
+Repair rate (final output judged correct) among claims whose gold label is CONTRADICT: 52% (n = 46); harm rate (final output judged wrong) among originals the judge rated correct: 20% (n = 49). The Haiku judge rated 93% of the unedited originals consistently with their gold labels (n = 100); Haiku–Luna judge agreement 73%, Cohen's κ = 0.47 over 331 texts.
 
 <!-- END generated:exp07-table -->
 
@@ -210,25 +214,36 @@ passage:
 
 <!-- BEGIN generated:exp08-table -->
 
-| Exp08, 20 passages, 48 annotated edits | reference-judge score 0–100: corrupted → pass 1 → pass 4 | pass 4 − pass 1 [95% bootstrap CI] | weighted edit-fix score, pass 1 → 4¹ | edits fully corrected, pass 1 → 4 | per-passage fix rate, pass 1 → 4 (pre-registered) | words at pass 4 (original 157) |
+| Exp08, 20 passages, 48 annotated edits | reference-judge score 0–100: corrupted → pass 1 → pass 4 | pass 4 − pass 1 [95% bootstrap CI] | weighted edit-fix score, pass 1 → 4¹ | edits fully corrected, pass 1 → 4 | per-passage fix rate, pass 1 → 4² | words at pass 4 (original 157) |
 |---|---|---|---|---|---|---|
-| naive prompt (baseline: "Fact-check the following text.") | 38.6 → **90.4** → 89.4 | −1.00 [−6.75, +5.30] | 0.958 → 0.969 | 44/48 → 45/48 | 0.972 → 0.978 (Δ +0.006 [0.000, +0.019], Wilcoxon p = 0.32) | 191 (+21%) |
-| full rigorous prompt (method) | 40.0 → **85.7** → 86.2 | +0.45 [−4.55, +4.80] | 0.969 → 0.896 | 45/48 → 38/48 | 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022], Wilcoxon p = 0.015) | 254 (+61%) |
+| naive prompt (baseline: "Fact-check the following text.") | 38.6 → **90.4** → 89.4 | −1.00 [−6.75, +5.30] | 0.958 → 0.969 | 44/48 → 45/48 | 0.972 → 0.978 (Δ +0.006 [0.000, +0.019]; 0 of 16 passages worse, 1 better; Wilcoxon p = 0.32, exact sign test p = 1.0) | 191 (+21%) |
+| full rigorous prompt (method) | 40.0 → **85.7** → 86.2 | +0.45 [−4.55, +4.80] | 0.969 → 0.896 | 45/48 → 38/48 | 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022]; 6 of 16 passages worse, 0 better; Wilcoxon p = 0.015, exact sign test p = 0.031) | 254 (+61%) |
 
 | reference / control | naive prompt | full rigorous prompt |
 |---|---|---|
 | original passage (ground truth; judge sanity check, n = 20) | judge score 99.1 (same reference for both arms) | same |
 | clean controls (no injected edit, n = 4): score before → pass 1 → pass 4 | 100.00 → 92.50 → 91.25; unchanged after pass 4: 0/4 | 100.00 → 85.25 → 83.00; unchanged after pass 4: 0/4 |
-| rigorous − naive score at pass 1 (pre-registered H2) | −4.65 [−10.15, +1.80], Wilcoxon p = 0.017 | (same comparison) |
+| rigorous − naive score at pass 1 (pre-registered H2 at pass 1) | −4.65 [−10.15, +1.80]; rigorous lower on 16 of 20 passages, higher on 3; Wilcoxon p = 0.017 | (same comparison) |
+| rigorous − naive score at pass 4 (pre-registered H2, also reported) | −3.20 [−8.40, +1.75]; rigorous lower on 9 of 20 passages, higher on 6; Wilcoxon p = 0.29 | (same comparison) |
+| weighted edit-fix score with the secondary judge (Luna), pass 1 → 4 | 0.958 → 0.927 | 0.948 → 0.906 |
+| passages where the corrector found the original source (lookups were allowed) | 10/20 | 10/20 |
 
 <!-- END generated:exp08-table -->
 
 ¹ Each annotated edit scores 1 when the original fact is restored and 0.5 for a partial fix, averaged over all
-annotated edits. The pre-registered per-passage fix rate is the mean over the passages that have edits.
+annotated edits; this error-level score is the secondary metric named in the
+[pre-registration](docs/ai_error_bench.md).
+² The mean over the passages that have edits of each passage's mean fix score. This test is specified in the analysis
+script committed with the pre-registration (`a2b7759`), not in the pre-registration text. Its Wilcoxon p-value uses
+the normal approximation (Pratt zero handling); the exact sign test on the same passages is a post hoc check.
 
 - One pass increased reference-judge scores; passes 2–4 had no detectable additional holistic-score benefit.
-- Under the rigorous prompt, the fix scores decreased; post hoc inspection associated lost credit with hedged or
-  dropped facts, and the rigorous pass-4 texts were much longer than the original references (last column).
+- With the primary judge, the rigorous arm's fix scores decreased while the naive arm's did not; the two arms were
+  not compared directly, and with the secondary judge both decreased (table). Post hoc inspection associated lost
+  credit with hedged or dropped facts, and the rigorous pass-4 texts were much longer than the original references
+  (last column).
+- Looking up sources was allowed by design, and the corrector found the original source in about half of the
+  passages (table), so the pass-1 fixes partly measure retrieval.
 - These comparisons do not establish equivalence or general superiority of either prompt. Reference errors and an
   ambiguous injected label limit interpretation; see the [frozen dataset errata](benchmarks/ai_errors_v1/README.md#errata-2026-10-22).
 
@@ -326,9 +341,9 @@ The screenshots are synthetic UI fixtures, not this run's outputs. Against the a
 - The Chinchilla rule of thumb got 91%. The correction calls the ratio an approximate heuristic, not a universal
   constant, as the key does.
 
-This is one historical example, not an estimate of general performance. Its numbers come from the ignored local
-`runs/` record and are quoted from [Exp00](reports/experiments/exp00_ai_texts.md), which lists the example runs; see
-[Results so far](#results-so-far) for the benchmarks.
+This is one historical example, not an estimate of general performance. Its numbers come from that run's record in
+the ignored local `runs/` folder, which is not published; [Exp00](reports/experiments/exp00_ai_texts.md) reports the
+other example runs, and [Results so far](#results-so-far) the benchmarks.
 
 The **Overview** tab shows score tiles and one colour-banded card per claim:
 
@@ -521,8 +536,8 @@ placeholders are marked illustrative; their runtime text is not yet known.
 **Benchmark harness**: resumable, soft budget checks, paired statistics, and best-effort leakage flags.
 
 **Generated documentation**: README result blocks, the [interactive results page](https://burnycoder.github.io/auto-but-actually-fact-checker-evaluator/),
-the diagrams and the summary images are regenerated from the results files by one script, and a test fails when they
-drift apart.
+the diagrams and the summary images are regenerated from the results files by one script. A test fails when the README
+blocks or the page data drift from the results files; the images are regenerated but not compared.
 
 ## Technologies
 

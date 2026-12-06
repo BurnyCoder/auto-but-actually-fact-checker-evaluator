@@ -25,6 +25,7 @@ https://github.com/messense/typst-py ; Typst json() https://typst.app/docs/refer
 import argparse
 import html
 import json
+import math
 import random
 import re
 import shutil
@@ -65,11 +66,16 @@ ROLES = {
                        "+ search", "post hoc (Exp05)"),
 }
 # Paired comparisons shown side by side: (key in scifact_analysis.json "comparisons", label, what changes).
-COMPARISONS = (("B_full_minus_A_baseline", "B − A", "main method vs baseline (prompt and search added)"),
-               ("C_baseline_search_minus_A_baseline", "C − A", "search added, minimal prompt"),
-               ("B_full_minus_C_baseline_search", "B − C", "rigorous prompt added, with search"),
-               ("D_full_no_search_minus_A_baseline", "D − A", "rigorous prompt added, no search"),
-               ("B_full_minus_D_full_no_search", "B − D", "search added, rigorous prompt"))
+# The design label follows docs/benchmark.md: H1 (B vs A) is primary; H2 (C vs A, B vs C) is secondary, "not corrected
+# for multiplicity and labelled exploratory"; D and E/F were added after the data (post hoc).
+COMPARISONS = (("B_full_minus_A_baseline", "B − A", "main method vs baseline (prompt and search added)",
+                "pre-registered primary"),
+               ("C_baseline_search_minus_A_baseline", "C − A", "search added, minimal prompt",
+                "pre-registered secondary"),
+               ("B_full_minus_C_baseline_search", "B − C", "rigorous prompt added, with search",
+                "pre-registered secondary"),
+               ("D_full_no_search_minus_A_baseline", "D − A", "rigorous prompt added, no search", "post hoc"),
+               ("B_full_minus_D_full_no_search", "B − D", "search added, rigorous prompt", "post hoc"))
 
 
 # ---------------------------------------------------------------- number formatting (one rule for every output)
@@ -105,6 +111,13 @@ def pval(p: float) -> str:
 def cell(text) -> str:
     """Text inside a GFM table cell: escape HTML, keep one line, and escape the column separator."""
     return html.escape(" ".join(str(text).split()), quote=False).replace("|", "\\|")
+
+
+def sign_test_p(better: int, worse: int) -> float:
+    """Exact two-sided sign test on the non-tied pairs (binomial with p = 0.5). It checks the normal-approximation
+    Wilcoxon p-values of analyze_ai_errors.py (zero_method="pratt"), which are approximate when few pairs differ."""
+    n, k = better + worse, min(better, worse)
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
 
 
 def table(header: list[str], rows: list[list[str]]) -> str:
@@ -212,7 +225,9 @@ def subset_note(d: dict) -> str:
     below = [f"{ROLES[k][0]} ({fmt(v)})" for k, v in au.items() if v >= f]
     return (f"On the {len(ids)} claims that E and F share (post hoc), E reached balanced accuracy "
             f"{fmt(sy['E_codex_agent']['balanced_accuracy'])} and F {fmt(sy['F_claude_agent']['balanced_accuracy'])}. "
-            f"F's AUROC of {fmt(f)} is above {', '.join(above)} and below {', '.join(below)} on the same claims.")
+            f"F's AUROC of {fmt(f)} is above {', '.join(above)} and below {', '.join(below)} on the same claims."
+            + "".join(f" {ROLES[k][0]} had {v['parse_fail']} unparsed answer(s), scored wrong, and {v['leak_items']} "
+                      f"leak-flagged item(s)." for k, v in sy.items() if v.get("parse_fail") or v.get("leak_items")))
 
 
 def arrow_of(lo: float, hi: float) -> str:
@@ -222,9 +237,13 @@ def arrow_of(lo: float, hi: float) -> str:
 
 def comparison_rows(d: dict) -> list[dict]:
     comps = d["scifact"]["comparisons"]
-    out = [{"label": label, "change": change, **comps[key]} for key, label, change in COMPARISONS]
+    out = []
+    for key, label, change, kind in COMPARISONS:
+        assert comps[key]["kind"].split()[0] == kind.split()[0], key  # pre-registered vs post hoc agrees with the JSON
+        out.append({"label": label, "change": change, **comps[key], "kind": kind})
     retest = d["scifact"]["test_retest"]["retest_minus_original"]
-    out.append({"label": "A′ − A", "change": "same system run twice (noise control)", "kind": "pre-registered", **retest})
+    out.append({"label": "A′ − A", "change": "same system run twice (noise control)", **retest,
+                "kind": "pre-registered noise control"})
     return out
 
 
@@ -245,8 +264,10 @@ def exp07_table(d: dict) -> str:
     h1, h2, h3 = c["H1_original_to_output"], c["H2_self_label_precision"], c["H3_first_correction_to_output"]
     final_self = [r["passes"][-1]["self_accuracy"] for r in d["loop"]]  # the rating the loop stopped on
     thr = d["loop_config"]["accuracy_threshold"]
+    # The H2 interval covers the final outputs only because the loop labelled every one of them accurate.
+    assert c["self_labelled_share"] == 1.0 and h2["n_judged"] == h1["n"], "final-row CI would need its own Wilson CI"
     rows = [["original claims (control: no correction)", f"{h1['first_correct']}%", "–"],
-            ["after the first correction pass (ablation: single pass)", f"{h3['first_correct']}%", "–"],
+            ["first proposed correction (comparison point of the secondary H3)", f"{h3['first_correct']}%", "–"],
             ["final loop output (method)", f"**{h1['second_correct']}%** {ci(*h2['ci95'], 0, scale=100)}",
              f"**{pct(c['self_labelled_share'])}** rated ≥ {thr}% accurate ({sum(s == thr for s in final_self)} "
              f"of {len(final_self)} exactly {thr}%)"]]
@@ -254,13 +275,14 @@ def exp07_table(d: dict) -> str:
                "(Haiku judge) [95% Wilson CI]", "loop's own label"], rows)
     return t + "\n\n" + table(["comparison", "Δ judged correct, percentage points [95% CI]",
                                "McNemar b / c, exact p"], [
-        ["original → final output", f"{fmt(h1['delta'], 0, True, 100)} {ci(*h1['ci95'], 0, True, 100)}",
+        ["original → final output (pre-registered H1)", f"{fmt(h1['delta'], 0, True, 100)} {ci(*h1['ci95'], 0, True, 100)}",
          f"{h1['mcnemar']['b']} / {h1['mcnemar']['c']}, p = {pval(h1['mcnemar']['pvalue'])}"],
-        ["first correction → final output (later passes)",
+        ["first proposed correction → final output (later passes; secondary H3, exploratory)",
          f"{fmt(h3['delta'], 0, True, 100)} {ci(*h3['ci95'], 0, True, 100)}",
          f"{h3['mcnemar']['b']} / {h3['mcnemar']['c']}, p = {pval(h3['mcnemar']['pvalue'])}"]]) + (
-        f"\n\nRepair rate of false originals: {pct(c['repair_rate_false_originals']['rate'])} "
-        f"(n = {c['repair_rate_false_originals']['n']}); harm rate of correct originals: "
+        f"\n\nRepair rate (final output judged correct) among claims whose gold label is CONTRADICT: "
+        f"{pct(c['repair_rate_false_originals']['rate'])} (n = {c['repair_rate_false_originals']['n']}); harm rate "
+        f"(final output judged wrong) among originals the judge rated correct: "
         f"{pct(c['harm_rate_correct_originals']['rate'])} (n = {c['harm_rate_correct_originals']['n']}). The Haiku "
         f"judge rated {pct(c['validity_haiku']['accuracy'])} of the unedited originals consistently with their gold "
         f"labels (n = {c['validity_haiku']['n']}); Haiku–Luna judge agreement {pct(c['judge_agreement']['agreement'])}"
@@ -287,13 +309,15 @@ def exp08_table(d: dict) -> str:
                      f"{cur[1]['fix']['fully_corrected']}/{cur[1]['fix']['n_errors']} → "
                      f"{cur[4]['fix']['fully_corrected']}/{cur[4]['fix']['n_errors']}",
                      f"{fmt(fr['mean_first'], 3)} → {fmt(fr['mean_second'], 3)} (Δ {fmt(fr['delta'], 3, True)} "
-                     f"{ci(*fr['ci95'], 3, True)}, Wilcoxon p = {pval(fr['wilcoxon_p'])})",
+                     f"{ci(*fr['ci95'], 3, True)}; {fr['worse']} of {fr['n']} passages worse, {fr['better']} better; "
+                     f"Wilcoxon p = {pval(fr['wilcoxon_p'])}, exact sign test p = "
+                     f"{pval(sign_test_p(fr['better'], fr['worse']))})",
                      f"{fmt(words[arm][4], 0)} ({fmt(words[arm][4] / words['original'] - 1, 0, True, 100)}%)"])
     n = e["arms"]["rigorous"]["n"]
     main = table([f"Exp08, {n} passages, {e['arms']['rigorous']['curve'][0]['fix']['n_errors']} annotated edits",
                   "reference-judge score 0–100: corrupted → pass 1 → pass 4",
                   "pass 4 − pass 1 [95% bootstrap CI]", "weighted edit-fix score, pass 1 → 4¹",
-                  "edits fully corrected, pass 1 → 4", "per-passage fix rate, pass 1 → 4 (pre-registered)",
+                  "edits fully corrected, pass 1 → 4", "per-passage fix rate, pass 1 → 4²",
                   f"words at pass 4 (original {fmt(words['original'], 0)})"], rows)
     k0 = {a: e["arms"][a]["controls_k0"] for a in ARMS}
     v = e["validity"]["haiku"]
@@ -304,69 +328,99 @@ def exp08_table(d: dict) -> str:
          *(f"{fmt(k0[a]['score_by_pass'][0], 2)} → {fmt(k0[a]['score_by_pass'][1], 2)} → "
            f"{fmt(k0[a]['score_by_pass'][4], 2)}; unchanged after pass 4: {k0[a]['unchanged_after_pass4']}/"
            f"{k0[a]['n']}" for a in ARMS)],
-        ["rigorous − naive score at pass 1 (pre-registered H2)",
-         f"{fmt(e['H2_rigorous_vs_naive_pass1']['delta'], 2, True)} "
-         f"{ci(*e['H2_rigorous_vs_naive_pass1']['ci95'], 2, True)}, Wilcoxon p = "
-         f"{pval(e['H2_rigorous_vs_naive_pass1']['wilcoxon_p'])}", "(same comparison)"]])
+        *[[f"rigorous − naive score at pass {k} (pre-registered H2{' at pass 1' if k == 1 else ', also reported'})",
+           f"{fmt(h['delta'], 2, True)} {ci(*h['ci95'], 2, True)}; rigorous lower on {h['worse']} of {h['n']} "
+           f"passages, higher on {h['better']}; Wilcoxon p = {pval(h['wilcoxon_p'])}", "(same comparison)"]
+          for k, h in ((1, e["H2_rigorous_vs_naive_pass1"]), (4, e["H2_rigorous_vs_naive_pass4"]))],
+        ["weighted edit-fix score with the secondary judge (Luna), pass 1 → 4",
+         *(f"{fmt(e['arms'][a]['curve_secondary'][1]['fix']['mean'], 3)} → "
+           f"{fmt(e['arms'][a]['curve_secondary'][4]['fix']['mean'], 3)}" for a in ARMS)],
+        ["passages where the corrector found the original source (lookups were allowed)",
+         *(f"{e['arms'][a]['found_original_source']}/{e['arms'][a]['n']}" for a in ARMS)]])
     return main + "\n\n" + refs
 
 
 # ---------------------------------------------------------------- highlights (README, site, X image, poster)
 
 def highlights(d: dict) -> list[dict]:
-    """Positive and negative headline results with effect, interval, test, n and design; shared by every output."""
-    s, c = d["scifact"], d["exp07"]["codex"]
+    """Positive and negative headline results with effect, interval, test, n and design; shared by every output.
+    Design labels follow the pre-registration texts (docs/benchmark.md, correction_eval.md, ai_error_bench.md)."""
+    s, c, x = d["scifact"], d["exp07"]["codex"], d["exp08"]
     sy, cm = s["systems"], s["comparisons"]
     ba, ca, bc, da = (cm[k] for k in ("B_full_minus_A_baseline", "C_baseline_search_minus_A_baseline",
                                       "B_full_minus_C_baseline_search", "D_full_no_search_minus_A_baseline"))
-    e = d["exp08"]["arms"]
+    e = x["arms"]
     h1, h2, h3 = c["H1_original_to_output"], c["H2_self_label_precision"], c["H3_first_correction_to_output"]
     nv, rg = e["naive"], e["rigorous"]
+    nf, rf = nv["fix_rate_pass4_vs_pass1"], rg["fix_rate_pass4_vs_pass1"]
+    p1, p4 = x["H2_rigorous_vs_naive_pass1"], x["H2_rigorous_vs_naive_pass4"]
+    def pp(v: float) -> str:  # a share difference in percentage points
+        t = fmt(v, 0, True, 100)
+        return f"{t} percentage point{'' if t in ('+1', MINUS + '1') else 's'}"
+    sec = lambda arm, k: fmt(e[arm]["curve_secondary"][k]["fix"]["mean"], 3)
     return [
         {"worked": True, "title": "Web search improved verdicts.",
-         "detail": f"On {sy['B_full']['n']} balanced SciFact claims, the full prompt with search (B) beat the simple "
-                   f"no-search call (A): balanced accuracy {fmt(sy['B_full']['balanced_accuracy'])} vs "
-                   f"{fmt(sy['A_baseline']['balanced_accuracy'])}, Δ {fmt(ba['delta_balanced_accuracy'], 3, True)} "
-                   f"{ci(*ba['ci95'], 3, True)}, exact McNemar p = {pval(ba['mcnemar']['pvalue'])} (pre-registered "
-                   f"primary test). Search with the minimal prompt (C) gave Δ "
-                   f"{fmt(ca['delta_balanced_accuracy'], 3, True)} {ci(*ca['ci95'], 3, True)} (pre-registered)."},
-        {"worked": True, "title": "One correction pass with search fixed many errors.",
+         "detail": f"On {sy['C_baseline_search']['n']} balanced SciFact claims, adding web search to the minimal prompt "
+                   f"(C − A) raised balanced accuracy from {fmt(sy['A_baseline']['balanced_accuracy'])} to "
+                   f"{fmt(sy['C_baseline_search']['balanced_accuracy'])}, Δ {fmt(ca['delta_balanced_accuracy'], 3, True)} "
+                   f"{ci(*ca['ci95'], 3, True)} (pre-registered secondary). The pre-registered primary comparison, "
+                   f"the full prompt with search vs the simple no-search call (B − A, which changes both), gave Δ "
+                   f"{fmt(ba['delta_balanced_accuracy'], 3, True)} {ci(*ba['ci95'], 3, True)}, exact McNemar p = "
+                   f"{pval(ba['mcnemar']['pvalue'])}."},
+        {"worked": True, "title": "Correcting with web search fixed many errors.",
          "detail": f"Exp07: the correction loop raised gold-judged correctness from {h1['first_correct']}% to "
-                   f"{h1['second_correct']}% (Δ {fmt(h1['delta'], 2, True)} {ci(*h1['ci95'], 2, True)}, p = "
-                   f"{pval(h1['mcnemar']['pvalue'])}, n = {h1['n']}, pre-registered). Exp08: one pass raised "
-                   f"reference-judge scores from {fmt(nv['curve'][0]['score_mean'], 1)} to "
-                   f"{fmt(nv['curve'][1]['score_mean'], 1)} (naive prompt) and from "
-                   f"{fmt(rg['curve'][0]['score_mean'], 1)} to {fmt(rg['curve'][1]['score_mean'], 1)} (rigorous; "
-                   f"Wilcoxon p = {pval(nv['H3_pass1_vs_perturbed']['wilcoxon_p'])} and "
-                   f"{pval(rg['H3_pass1_vs_perturbed']['wilcoxon_p'])}, n = {rg['n']} passages), fully correcting "
-                   f"{nv['curve'][1]['fix']['fully_corrected']}/{nv['curve'][1]['fix']['n_errors']} and "
-                   f"{rg['curve'][1]['fix']['fully_corrected']}/{rg['curve'][1]['fix']['n_errors']} annotated edits."},
+                   f"{h1['second_correct']}% ({pp(h1['delta'])} {ci(*h1['ci95'], 0, True, 100)}, "
+                   f"p = {pval(h1['mcnemar']['pvalue'])}, n = {h1['n']}, pre-registered); its first proposed "
+                   f"correction already scored {h3['first_correct']}%. Exp08: one pass raised reference-judge scores "
+                   f"from {fmt(nv['curve'][0]['score_mean'], 1)} to {fmt(nv['curve'][1]['score_mean'], 1)} (naive "
+                   f"prompt) and from {fmt(rg['curve'][0]['score_mean'], 1)} to "
+                   f"{fmt(rg['curve'][1]['score_mean'], 1)} (rigorous; Wilcoxon p = "
+                   f"{pval(nv['H3_pass1_vs_perturbed']['wilcoxon_p'])} and "
+                   f"{pval(rg['H3_pass1_vs_perturbed']['wilcoxon_p'])}, n = {rg['n']} passages, pre-registered H3), "
+                   f"fully correcting {nv['curve'][1]['fix']['fully_corrected']}/{nv['curve'][1]['fix']['n_errors']} "
+                   f"and {rg['curve'][1]['fix']['fully_corrected']}/{rg['curve'][1]['fix']['n_errors']} annotated "
+                   f"edits. Looking up sources was allowed, and the corrector found the original source in "
+                   + (f"{rg['found_original_source']} of {rg['n']} passages in each arm"
+                      if nv["found_original_source"] == rg["found_original_source"] else
+                      f"{nv['found_original_source']} (naive) and {rg['found_original_source']} (rigorous) of "
+                      f"{rg['n']} passages")
+                   + ", so some fixes may come from retrieving the reference text."},
         {"worked": False, "title": "No verdict gain from the long rigorous prompt was detected.",
          "detail": f"With search, B − C = {fmt(bc['delta_balanced_accuracy'], 3, True)} {ci(*bc['ci95'], 3, True)} "
-                   f"(pre-registered); without search, D − A = {fmt(da['delta_balanced_accuracy'], 3, True)} "
-                   f"{ci(*da['ci95'], 3, True)} (post hoc). The intervals include zero; this is not evidence of "
-                   f"equivalence, and the prompt's extra outputs (label and condition scores) were not evaluated."},
+                   f"(pre-registered secondary); without search, D − A = "
+                   f"{fmt(da['delta_balanced_accuracy'], 3, True)} {ci(*da['ci95'], 3, True)} (post hoc). The "
+                   f"intervals include zero; this is not evidence of equivalence, and the prompt's extra outputs (label "
+                   f"and condition scores) were not evaluated."},
+        {"worked": False, "title": "The rigorous prompt corrected no better than the naive one.",
+         "detail": f"Exp08 H2 (pre-registered): at pass 1 the rigorous prompt scored lower than the naive one on "
+                   f"{p1['worse']} of {p1['n']} passages and higher on {p1['better']} (Wilcoxon p = "
+                   f"{pval(p1['wilcoxon_p'])}); the mean difference, {fmt(p1['delta'], 2, True)} "
+                   f"{ci(*p1['ci95'], 2, True)}, has an interval that includes zero. At pass 4: "
+                   f"{fmt(p4['delta'], 2, True)} {ci(*p4['ci95'], 2, True)}, p = {pval(p4['wilcoxon_p'])}."},
         {"worked": False, "title": "The loop's \"accurate\" label is not verification.",
          "detail": f"Exp07: {pct(c['self_labelled_share'])} of final answers were self-rated at least "
                    f"{d['loop_config']['accuracy_threshold']}% accurate, while the gold-evidence judge rated "
-                   f"{pct(h2['precision'])} {ci(*h2['ci95'], 0, scale=100)} of them correct."},
+                   f"{pct(h2['precision'])} {ci(*h2['ci95'], 0, scale=100)} of them correct (pre-registered H2)."},
         {"worked": False, "title": "Extra passes added no detectable gain.",
-         "detail": f"Exp07, first correction → final output: Δ {fmt(h3['delta'], 2, True)} "
-                   f"{ci(*h3['ci95'], 2, True)}. Exp08, pass 4 − pass 1 score: naive "
+         "detail": f"Exp07, first proposed correction → final output: {pp(h3['delta'])} "
+                   f"{ci(*h3['ci95'], 0, True, 100)} (secondary H3, exploratory). Exp08, pass 4 − pass 1 score: naive "
                    f"{fmt(nv['H1_pass4_vs_pass1']['delta'], 2, True)} {ci(*nv['H1_pass4_vs_pass1']['ci95'], 2, True)}"
                    f", rigorous {fmt(rg['H1_pass4_vs_pass1']['delta'], 2, True)} "
-                   f"{ci(*rg['H1_pass4_vs_pass1']['ci95'], 2, True)} (pre-registered)."},
-        {"worked": False, "title": "Repeated rigorous passes eroded fixes.",
-         "detail": f"Exp08: the rigorous arm's per-passage fix rate fell "
-                   f"{fmt(rg['fix_rate_pass4_vs_pass1']['mean_first'], 3)} → "
-                   f"{fmt(rg['fix_rate_pass4_vs_pass1']['mean_second'], 3)} (Δ "
-                   f"{fmt(rg['fix_rate_pass4_vs_pass1']['delta'], 3, True)} "
-                   f"{ci(*rg['fix_rate_pass4_vs_pass1']['ci95'], 3, True)}, Wilcoxon p = "
-                   f"{pval(rg['fix_rate_pass4_vs_pass1']['wilcoxon_p'])}, pre-registered) while the naive arm went "
-                   f"{fmt(nv['fix_rate_pass4_vs_pass1']['mean_first'], 3)} → "
-                   f"{fmt(nv['fix_rate_pass4_vs_pass1']['mean_second'], 3)}. Post hoc inspection associated the loss "
-                   f"with hedged or dropped facts. Clean control passages were rewritten in every case "
-                   f"({rg['controls_k0']['unchanged_after_pass4']}/{rg['controls_k0']['n']} unchanged per arm)."},
+                   f"{ci(*rg['H1_pass4_vs_pass1']['ci95'], 2, True)} (pre-registered H1)."},
+        {"worked": False, "title": "Extra passes eroded some fixes, most clearly under the rigorous prompt.",
+         "detail": f"Exp08, primary judge: the rigorous arm's per-passage fix rate fell {fmt(rf['mean_first'], 3)} → "
+                   f"{fmt(rf['mean_second'], 3)} (Δ {fmt(rf['delta'], 3, True)} {ci(*rf['ci95'], 3, True)}; "
+                   f"{rf['worse']} of {rf['n']} passages worse, {rf['better']} better; Wilcoxon p = "
+                   f"{pval(rf['wilcoxon_p'])} by normal approximation, exact sign test p = "
+                   f"{pval(sign_test_p(rf['better'], rf['worse']))}), while the naive arm went "
+                   f"{fmt(nf['mean_first'], 3)} → {fmt(nf['mean_second'], 3)}. The two arms were not compared "
+                   f"directly, and this per-passage test is specified in the analysis script committed with the "
+                   f"pre-registration rather than in its text. With the secondary judge the weighted edit-fix score "
+                   f"fell in both arms (naive {sec('naive', 1)} → {sec('naive', 4)}, rigorous {sec('rigorous', 1)} → "
+                   f"{sec('rigorous', 4)}). Post hoc inspection associated the loss with hedged or dropped facts. "
+                   f"Clean control passages were rewritten in every case ("
+                   + ", ".join(f"{a} {e[a]['controls_k0']['unchanged_after_pass4']}/{e[a]['controls_k0']['n']}"
+                               for a in ARMS) + " unchanged)."},
     ]
 
 

@@ -59,7 +59,7 @@
   [
     #section([Evaluation design], orange)[
       #image("/docs/images/evaluation_design.png", width: 100%)
-      Interventions are compared on the same items: paired bootstrap intervals and exact McNemar tests for verdicts, Wilcoxon tests for judge scores. Hypotheses, metrics and decision rules were committed before each pre-registered experiment's data; post hoc arms are labelled.
+      Interventions are compared on the same items: paired bootstrap intervals and exact McNemar tests for verdicts, Wilcoxon tests for judge scores. Hypotheses, metrics and tests were committed before each pre-registered experiment's data; post hoc arms are labelled.
     ]
     #section([Verdicts on SciFact (Exp01–05)], orange)[
       #image("/reports/figures/fig1_balanced_accuracy.png", width: 100%)
@@ -99,7 +99,7 @@
     ]
     #section([Findings], grey)[
       #for h in d.highlights [
-        #text(fill: if h.worked { good } else { bad }, weight: "bold")[#if h.worked [✓] else [✗] #h.title] #text(size: 23pt)[#h.detail] \
+        #text(fill: if h.worked { good } else { bad }, weight: "bold")[#if h.worked [✓] else [✗] #h.title] #text(size: 20pt)[#h.detail] \
         #v(4pt)
       ]
     ]

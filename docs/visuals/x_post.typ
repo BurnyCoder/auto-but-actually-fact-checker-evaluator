@@ -1,5 +1,5 @@
 // One-image summary of the project for an X/Twitter post (1600 × 900 px at 100 ppi).
-// Local: lays out the method diagram, the verdict result with its intervals, the two correction results and the six
+// Local: lays out the method diagram, the verdict result with its intervals, the two correction results and the
 // headline findings. Global context: every number is read from /site/data.json, which
 // reports/scripts/build_readme_assets.py writes from reports/results/*.json, so this image, the README and the
 // results page always agree; the same script compiles this file to docs/images/x_post.png.
@@ -24,10 +24,10 @@
   fill: color.lighten(92%))[#text(weight: "bold", size: 17pt, fill: color.darken(15%))[#title] #v(4pt) #body]
 
 // Dot-and-whisker chart of balanced accuracy with 95% Wilson intervals; the axis starts at 0.4, so dots, not bars.
-#let short = (A: "baseline", B: "main method", C: "B − prompt", D: "B − search", R: "random control")
+#let short = (A: "baseline", B: "main method", C: "B − prompt", D: "B − search †", R: "random control")
 #let verdicts() = {
   let rows = d.scifact.systems.filter(s => s.id in short.keys())
-  let (lo, hi, w, label-w, row-h) = (0.4, 1.0, 150pt, 105pt, 27pt)
+  let (lo, hi, w, label-w, row-h) = (0.4, 1.0, 150pt, 105pt, 24pt)
   let x(v) = label-w + (v - lo) / (hi - lo) * w
   block(width: 100%, height: rows.len() * row-h + 26pt, {
     place(dx: x(0.5), dy: 0pt, line(start: (0pt, 0pt), end: (0pt, rows.len() * row-h), stroke: (paint: grey, dash: "dashed")))
@@ -45,16 +45,16 @@
   })
 }
 
-#text(size: 28pt, weight: "bold")[Does a long "rigorous" prompt make an LLM a better fact-checker?] #text(size: 15pt, fill: grey)[And can a loop that stops when the model says "accurate" be trusted? Pre-registered tests with gpt-6-luna · Auto Fact-Checker · Libor "Burny" Burian, Hypercurious Lab]
+#text(size: 28pt, weight: "bold")[Does a long "rigorous" prompt make an LLM a better fact-checker?] #text(size: 15pt, fill: grey)[And can a loop that stops when the model says "accurate" be trusted? Mostly pre-registered tests (post hoc: †) with gpt-6-luna · Auto Fact-Checker · Libor "Burny" Burian, Hypercurious Lab]
 #v(6pt)
 
-#grid(columns: (1.05fr, 1.2fr, 1fr), gutter: 14pt,
+#grid(columns: (1fr, 1.3fr, 0.95fr), gutter: 14pt,
   card([Method: the prompt as switches], blue)[
     #image("/docs/images/architecture.png", width: 100%)
     #text(size: 13pt)[#d.prompt.sections prompt sections, #d.prompt.labels verdict labels, #d.prompt.conditions scored conditions and #d.prompt.scientists scientists are toggles; each pipeline step runs as one API call or a Codex / Claude Code agent with subagents, with or without web search.]
   ],
-  card([Verdicts: search helps, the long prompt does not], orange)[
-    #text(size: 13pt)[Balanced accuracy on #d.scifact.systems.at(0).n balanced SciFact claims, 95% Wilson CI]
+  card([Verdicts: search helps; no prompt gain seen], orange)[
+    #text(size: 13pt)[Balanced accuracy on #d.scifact.systems.at(0).n balanced SciFact claims, 95% Wilson CI; † post hoc]
     #verdicts()
     #for c in d.scifact.comparisons.slice(0, 3) [
       #text(size: 13pt)[*#c.label* (#c.change): #c.text #h(4pt) #text(fill: if c.reading.starts-with("▲") { good } else { grey })[#c.reading]] \
@@ -67,7 +67,7 @@
         align(center)[#text(size: 40pt, weight: "bold", fill: good)[#d.exp07.text.judge] \ #text(size: 12pt)[judged correct against gold evidence #d.exp07.text.judge_ci]])
       #text(size: 12pt)[Exp07, #d.exp07.summary.n_items claims; correct before correction: #d.exp07.text.before.]
     ],
-    card([More passes: no gain; rigorous passes erode fixes], green)[
+    card([More passes: no gain detected; rigorous passes erode fixes], green)[
       #text(size: 13pt)[Exp08 judge score, corrupted → pass 1 → pass 4:] \
       #text(size: 14pt)[naive prompt #d.exp08.text.naive.score] \
       #text(size: 14pt)[rigorous prompt #d.exp08.text.rigorous.score] \
@@ -75,7 +75,7 @@
     ]))
 
 #v(6pt)
-#grid(columns: (1fr, 1fr), gutter: 14pt,
-  ..d.highlights.map(h => text(size: 13.5pt)[#text(fill: if h.worked { good } else { bad }, weight: "bold")[#if h.worked [✓] else [✗]] #h.title]))
+#grid(columns: (1fr, 1fr, 1fr), column-gutter: 14pt, row-gutter: 4pt,
+  ..d.highlights.map(h => text(size: 13pt)[#text(fill: if h.worked { good } else { bad }, weight: "bold")[#if h.worked [✓] else [✗]] #h.title]))
 #v(4pt)
 #text(size: 11.5pt, fill: grey)[Limits: mostly one model (gpt-6-luna) at low effort; short SciFact claims and #d.exp08.passages.len() AI-research passages; LLM judges; post hoc arms are exploratory. Code, data and paper: github.com/BurnyCoder/auto-but-actually-fact-checker-evaluator]

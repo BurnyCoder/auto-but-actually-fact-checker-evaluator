@@ -4,32 +4,37 @@
   {
    "worked": true,
    "title": "Web search improved verdicts.",
-   "detail": "On 200 balanced SciFact claims, the full prompt with search (B) beat the simple no-search call (A): balanced accuracy 0.865 vs 0.755, Δ +0.110 [+0.062, +0.160], exact McNemar p = 2.7 × 10⁻⁵ (pre-registered primary test). Search with the minimal prompt (C) gave Δ +0.135 [+0.086, +0.186] (pre-registered)."
+   "detail": "On 200 balanced SciFact claims, adding web search to the minimal prompt (C − A) raised balanced accuracy from 0.755 to 0.890, Δ +0.135 [+0.086, +0.186] (pre-registered secondary). The pre-registered primary comparison, the full prompt with search vs the simple no-search call (B − A, which changes both), gave Δ +0.110 [+0.062, +0.160], exact McNemar p = 2.7 × 10⁻⁵."
   },
   {
    "worked": true,
-   "title": "One correction pass with search fixed many errors.",
-   "detail": "Exp07: the correction loop raised gold-judged correctness from 49% to 62% (Δ +0.13 [+0.02, +0.24], p = 0.035, n = 100, pre-registered). Exp08: one pass raised reference-judge scores from 38.6 to 90.4 (naive prompt) and from 40.0 to 85.7 (rigorous; Wilcoxon p = 6.8 × 10⁻⁴ and 8.8 × 10⁻⁴, n = 20 passages), fully correcting 44/48 and 45/48 annotated edits."
+   "title": "Correcting with web search fixed many errors.",
+   "detail": "Exp07: the correction loop raised gold-judged correctness from 49% to 62% (+13 percentage points [+2, +24], p = 0.035, n = 100, pre-registered); its first proposed correction already scored 61%. Exp08: one pass raised reference-judge scores from 38.6 to 90.4 (naive prompt) and from 40.0 to 85.7 (rigorous; Wilcoxon p = 6.8 × 10⁻⁴ and 8.8 × 10⁻⁴, n = 20 passages, pre-registered H3), fully correcting 44/48 and 45/48 annotated edits. Looking up sources was allowed, and the corrector found the original source in 10 of 20 passages in each arm, so some fixes may come from retrieving the reference text."
   },
   {
    "worked": false,
    "title": "No verdict gain from the long rigorous prompt was detected.",
-   "detail": "With search, B − C = −0.025 [−0.061, +0.010] (pre-registered); without search, D − A = +0.010 [−0.026, +0.047] (post hoc). The intervals include zero; this is not evidence of equivalence, and the prompt's extra outputs (label and condition scores) were not evaluated."
+   "detail": "With search, B − C = −0.025 [−0.061, +0.010] (pre-registered secondary); without search, D − A = +0.010 [−0.026, +0.047] (post hoc). The intervals include zero; this is not evidence of equivalence, and the prompt's extra outputs (label and condition scores) were not evaluated."
+  },
+  {
+   "worked": false,
+   "title": "The rigorous prompt corrected no better than the naive one.",
+   "detail": "Exp08 H2 (pre-registered): at pass 1 the rigorous prompt scored lower than the naive one on 16 of 20 passages and higher on 3 (Wilcoxon p = 0.017); the mean difference, −4.65 [−10.15, +1.80], has an interval that includes zero. At pass 4: −3.20 [−8.40, +1.75], p = 0.29."
   },
   {
    "worked": false,
    "title": "The loop's \"accurate\" label is not verification.",
-   "detail": "Exp07: 100% of final answers were self-rated at least 90% accurate, while the gold-evidence judge rated 62% [52, 71] of them correct."
+   "detail": "Exp07: 100% of final answers were self-rated at least 90% accurate, while the gold-evidence judge rated 62% [52, 71] of them correct (pre-registered H2)."
   },
   {
    "worked": false,
    "title": "Extra passes added no detectable gain.",
-   "detail": "Exp07, first correction → final output: Δ +0.01 [−0.06, +0.08]. Exp08, pass 4 − pass 1 score: naive −1.00 [−6.75, +5.30], rigorous +0.45 [−4.55, +4.80] (pre-registered)."
+   "detail": "Exp07, first proposed correction → final output: +1 percentage point [−6, +8] (secondary H3, exploratory). Exp08, pass 4 − pass 1 score: naive −1.00 [−6.75, +5.30], rigorous +0.45 [−4.55, +4.80] (pre-registered H1)."
   },
   {
    "worked": false,
-   "title": "Repeated rigorous passes eroded fixes.",
-   "detail": "Exp08: the rigorous arm's per-passage fix rate fell 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022], Wilcoxon p = 0.015, pre-registered) while the naive arm went 0.972 → 0.978. Post hoc inspection associated the loss with hedged or dropped facts. Clean control passages were rewritten in every case (0/4 unchanged per arm)."
+   "title": "Extra passes eroded some fixes, most clearly under the rigorous prompt.",
+   "detail": "Exp08, primary judge: the rigorous arm's per-passage fix rate fell 0.978 → 0.911 (Δ −0.067 [−0.117, −0.022]; 6 of 16 passages worse, 0 better; Wilcoxon p = 0.015 by normal approximation, exact sign test p = 0.031), while the naive arm went 0.972 → 0.978. The two arms were not compared directly, and this per-passage test is specified in the analysis script committed with the pre-registration rather than in its text. With the secondary judge the weighted edit-fix score fell in both arms (naive 0.958 → 0.927, rigorous 0.948 → 0.906). Post hoc inspection associated the loss with hedged or dropped facts. Clean control passages were rewritten in every case (naive 0/4, rigorous 0/4 unchanged)."
   }
  ],
  "examples": {
@@ -479,7 +484,7 @@
    {
     "label": "C − A",
     "change": "search added, minimal prompt",
-    "kind": "pre-registered",
+    "kind": "pre-registered secondary",
     "n": 200,
     "delta": 0.135,
     "ci": [
@@ -504,7 +509,7 @@
    {
     "label": "B − C",
     "change": "rigorous prompt added, with search",
-    "kind": "pre-registered",
+    "kind": "pre-registered secondary",
     "n": 200,
     "delta": -0.025000000000000022,
     "ci": [
@@ -579,7 +584,7 @@
    {
     "label": "A′ − A",
     "change": "same system run twice (noise control)",
-    "kind": "pre-registered",
+    "kind": "pre-registered noise control",
     "n": 200,
     "delta": 0.0050000000000000044,
     "ci": [
@@ -10535,7 +10540,7 @@
   {
    "term": "Wilcoxon signed-rank test",
    "plain": "a paired test that uses the signs and sizes of per-item changes",
-   "technical": "nonparametric test of the paired-difference distribution; it does not assume normality"
+   "technical": "nonparametric test that the paired differences are centred on zero; it does not assume normality but does assume a symmetric difference distribution; with ties or zeros the reported p-value uses the normal approximation (Pratt zero handling here)"
   },
   {
    "term": "Cohen's κ",
@@ -10620,7 +10625,7 @@
   {
    "term": "per-passage fix rate",
    "plain": "the share of a passage's injected errors that were fixed, averaged over passages",
-   "technical": "mean over passages with at least one edit of each passage's mean fix score (Exp08 pre-registered secondary)"
+   "technical": "mean over passages with at least one edit of each passage's mean fix score; its test is specified in the Exp08 analysis script committed with the pre-registration (the pre-registration text names only the error-level score)"
   },
   {
    "term": "clean control",
@@ -10635,7 +10640,7 @@
   {
    "term": "power",
    "plain": "the chance an experiment would detect an effect of a given size",
-   "technical": "probability of rejecting the null at the chosen α if the assumed effect is true; Exp08 had 80% power only for large effects (d_z ≳ 0.65)"
+   "technical": "probability of rejecting the null at the chosen α if the assumed effect is true; under a paired-t planning approximation, Exp08's 20 passages give 80% power only for large standardised effects (d_z ≳ 0.65); this was not an exact Wilcoxon power calculation"
   }
  ]
 }
