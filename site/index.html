@@ -96,6 +96,7 @@
   .diff ins { background: var(--ins-bg); text-decoration: none; }
   .diff { white-space: pre-wrap; }
   .note { font-size: 14px; color: var(--ink-2); }
+  abbr.gloss { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
   code { font-size: 0.92em; background: var(--page); padding: 1px 4px; border-radius: 4px; }
   footer { color: var(--ink-2); font-size: 14px; padding: 10px 0 40px; }
 </style>
@@ -562,6 +563,50 @@ function drawGlossary() {
   $("#gloss-table").replaceChildren(t);
 }
 
+// ---------------------------------------------------------------- glossary tooltips
+// Wraps the first use of each glossary term (or an alias: "gold label / ground truth", "confidence interval (95% CI)")
+// in the highlight cards and section intros in an <abbr> whose title is the plain-words definition; clicking it
+// filters the glossary table to that term, which is also the keyboard- and touch-accessible version. Nodes are built
+// with el(), so glossary text is never parsed as HTML. Sources: <abbr>
+// https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/abbr ; TreeWalker
+// https://developer.mozilla.org/en-US/docs/Web/API/Document/createTreeWalker ; Text.splitText
+// https://developer.mozilla.org/en-US/docs/Web/API/Text/splitText
+const plainText = (md) => md.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`/g, "");  // drop link targets, code ticks
+function annotateTerms() {
+  const aliases = D.glossary.flatMap((g) => g.term.replace(/\s*\(([^)]*)\)/, " / $1").split(" / ")
+    .map((a) => a.trim()).filter((a) => a.length > 2).map((alias) => ({ g,
+      // whole words only; regex metacharacters escaped as in MDN's RegExp escaping example
+      re: new RegExp(`(^|[^\\w-])(${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![\\w-])`, "i") })))
+    .sort((x, y) => y.re.source.length - x.re.source.length);  // longest first: wins ties at the same position
+  const seen = new Set();
+  for (const root of document.querySelectorAll(".card p, .lede")) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (!walker.currentNode.parentElement.closest("a, code, abbr")) nodes.push(walker.currentNode);
+    for (let node of nodes) {
+      while (node) {  // annotate in reading order: take the earliest match of any term not yet annotated
+        let best = null;
+        for (const { g, re } of aliases) {
+          const m = seen.has(g.term) ? null : re.exec(node.data);
+          if (m && (!best || m.index + m[1].length < best.at)) best = { at: m.index + m[1].length, len: m[2].length, g };
+        }
+        if (!best) break;
+        const hit = node.splitText(best.at);
+        node = hit.splitText(best.len);  // continue with the text after the match
+        const g = best.g;
+        const abbr = el("abbr", { class: "gloss", title: `${g.term}: ${plainText(g.plain)}` }, hit.data);
+        abbr.addEventListener("click", () => {
+          $("#gloss-filter").value = g.term;
+          drawGlossary();
+          $("#glossary").scrollIntoView({ behavior: "smooth" });
+        });
+        hit.replaceWith(abbr);
+        seen.add(g.term);
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- theme and wiring
 function drawCharts() { drawSystems(); drawComparisons(); drawExp07(); drawExp08(); }
 function setTheme(mode) {
@@ -586,6 +631,7 @@ fetch("data.json").then((r) => r.json()).then((data) => {
   fillLoop();
   fillPassages();
   drawGlossary();
+  annotateTerms();
   $("#metric").addEventListener("change", drawSystems);
   $("#delta").addEventListener("change", drawComparisons);
   $("#claim-filter").addEventListener("change", fillClaims);

@@ -68,10 +68,21 @@ together. Hand-written text was fixed where it appears.
 | 10 | Plain-words summary said extra passes "did not help" and that the long prompt "made no difference": negative claims from non-significant tests. | test results above | overclaim | "no detectable further gain", "no detected change"; erosion attributed to the main judge |
 | 11 | The glossary called the per-passage fix rate "pre-registered secondary"; gave Exp08's power as a fact rather than a paired-t planning approximation; and omitted the Wilcoxon test's symmetry assumption. | `docs/ai_error_bench.md:155-157`; SciPy `wilcoxon` docs | imprecise | rows rewritten |
 | 12 | README said a test fails when "the diagrams and the summary images" drift; `tests/test_docs.py` checks the README blocks and `site/data.json`, not image bytes. | `tests/test_docs.py` | overclaim | sentence now says which outputs are compared and that images are regenerated but not compared |
-| 13 | Nits: "+1 percentage points", "10 and 10 of 20", poster "decision rules" (the pre-registrations fix tests and metrics, not decision rules). | generated text; pre-registrations | nit | `pp()` picks the singular; equal counts are stated once; poster says "hypotheses, metrics and tests" |
+| 13 | Nits: "+1 percentage points", "10 and 10 of 20". | generated text | nit | `pp()` picks the singular; equal counts are stated once |
 
 After the fixes: the README blocks and site data were regenerated, `build_readme_assets.py --check` passes, the
 offline suite passes (183 tests), and the X image and poster were re-rendered and inspected; each fits on one page.
+
+## Correction after merge (2026-12-07)
+
+A first version of finding 13 also called the poster's "decision rules" inaccurate and changed it to "tests". That
+was wrong: each pre-registration states falsification criteria ([`benchmark.md`](../../docs/benchmark.md) line 52,
+[`correction_eval.md`](../../docs/correction_eval.md) line 78, [`ai_error_bench.md`](../../docs/ai_error_bench.md)
+line 151), and `ai_error_bench.md` calls them decision rules. The poster now says "hypotheses, metrics, tests and
+falsification criteria", and the glossary's definition of pre-registered, which mentions the decision rule, is
+unchanged. The plan check of the same day also added glossary tooltips to the results page, which the plan listed
+but the first version lacked; a note under the run matrix that no Exp06 exists; and a features-and-technologies
+line near the top of the README.
 
 ## Not fixed here (outside this change)
 
