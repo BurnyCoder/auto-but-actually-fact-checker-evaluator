@@ -78,6 +78,11 @@ something other than the model's own confidence.
   2. a pre-registered paired evaluation that separates the prompt's effect from web search's, with a paired retest;
   3. two pre-registered tests of iterative self-correction, one against gold evidence and one on a new benchmark of
      real AI-research passages with annotated injected edits, scored pass by pass.
+- **Features and technologies.** A Gradio UI that generates its widgets from the configuration, JSON presets as
+  modes, per-step backends (OpenAI Responses and Anthropic Messages APIs with hosted web search, Codex CLI and Claude
+  Code agents), Jinja2 prompt templates, logged model calls with soft budget checks, and a benchmark CLI; built with
+  Python 3.13 and uv, analysed with SciPy, statsmodels and scikit-learn. Full lists: [Features](#features),
+  [Technologies](#technologies).
 - **Type of evidence.** Interventions (prompt, search, passes) compared on the same items with paired tests; causal
   statements hold only for the tested models, settings and data. Several arms are post hoc and labelled so. Scores
   and confidences that the prompt requests were not validated against human judgments.
@@ -98,7 +103,7 @@ search, the prompt and repeated passes each contribute.
 
 | The whole project in one image (X/Twitter) | NeurIPS-style poster ([PDF](docs/images/poster.pdf), [PNG](docs/images/poster.png)) |
 |---|---|
-| <img src="docs/images/x_post.png" alt="One-image summary: the modular prompt and pipeline, the four headline results with their intervals, and the main limitations" width="100%"> | <a href="docs/images/poster.png"><img src="docs/images/poster.png" alt="Poster: motivation, system architecture, evaluation design, results for SciFact, the correction loop and the error-injection benchmark, limitations and next steps" width="100%"></a> |
+| <img src="docs/images/x_post.png" alt="One-image summary: the modular prompt and pipeline, the verdict results with their intervals, the correction-loop and extra-pass results, the headline findings and the main limitations" width="100%"> | <a href="docs/images/poster.png"><img src="docs/images/poster.png" alt="Poster: motivation, system architecture, evaluation design, results for SciFact, the correction loop and the error-injection benchmark, limitations and next steps" width="100%"></a> |
 
 ![Architecture: input and configuration feed the extract, check, perspective and synthesize steps, with repair and the iterate loop; a prompt builder supplies the sections; every call goes through RunContext.call to one of four backends](docs/images/architecture.png)
 
@@ -465,6 +470,8 @@ Completed runs (planned work is in the [to-do list](#to-do)):
 | [Exp05](reports/experiments/exp05_claude_agent.md) | Same with Claude Code? | F (Claude Code agent) | claude-haiku-5-5 | same subset | 40 | balanced accuracy, AUROC | post hoc |
 | [Exp07](reports/experiments/exp07_correction_loop.md) | Is text the loop calls accurate actually correct? | Codex loop, ≤ 20 passes, stop at ≥ 90%; Claude subagent loop (exploratory, n = 3) | gpt-6-luna; judges Haiku, Luna | SciFact claims + gold evidence abstracts | 100 | judge-correct share; self-label precision | pre-registered |
 | [Exp08](reports/experiments/exp08_ai_error_bench.md) | Do more correction passes help, and does the rigorous prompt help? | naive vs rigorous prompt, 4 forced passes | gpt-6-luna; judges Haiku, Luna | Wikipedia/arXiv AI passages, 48 injected edits, 4 clean controls | 20 | reference-judge score 0–100; edit-fix score | pre-registered |
+
+There is no Exp06: the number was never assigned to an experiment.
 
 <!-- END generated:run-matrix -->
 

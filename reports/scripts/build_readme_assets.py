@@ -587,7 +587,9 @@ def run_matrix(d: dict) -> str:
          f"controls", str(e["arms"]["rigorous"]["n"]), "reference-judge score 0–100; edit-fix score",
          "pre-registered"],
     ]
-    return table(["experiment", "question", "systems / arms", "models", "data", "n", "primary metric", "design"], rows)
+    return (table(["experiment", "question", "systems / arms", "models", "data", "n", "primary metric", "design"], rows)
+            # the numbering skips 06: no experiment, record or report in the repository or its history carries it
+            + "\n\nThere is no Exp06: the number was never assigned to an experiment.")
 
 
 def readme_blocks(d: dict) -> dict[str, str]:
